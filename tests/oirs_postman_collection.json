@@ -1,0 +1,383 @@
+{
+  "info": {
+    "name": "OIRS Digital - Salud Padre Las Casas (WP REST API)",
+    "_postman_id": "a7f2c910-5c61-4d89-9b4a-oirs2026plc01",
+    "description": "Colección de pruebas funcionales, de validación, seguridad RBAC/Anti-IDOR y métricas sobre /wp-json/oirs/v1/.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost/oirs-plc",
+      "type": "string"
+    },
+    {
+      "key": "public_nonce",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "wp_nonce",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "folio_id",
+      "value": "OIRS-2026-0001",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Endpoints Públicos y Validaciones",
+      "item": [
+        {
+          "name": "CP-API-01: Listar CESFAM (GET /cesfam)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/wp-json/oirs/v1/cesfam",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "wp-json",
+                "oirs",
+                "v1",
+                "cesfam"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 y 4 establecimientos', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.cesfam.length).to.eql(4);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CP-SEC-02: Crear Folio sin Nonce (Esperado HTTP 403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_cesfam\": 1,\n  \"nombre_ciudadano\": \"Prueba Sin Nonce\",\n  \"tipo_solicitud\": \"Reclamo\",\n  \"motivo\": \"Intento bloqueado por ausencia de token CSRF.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/wp-json/oirs/v1/folios",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "wp-json",
+                "oirs",
+                "v1",
+                "folios"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 por Nonce ausente', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CP-VAL-01: Crear Folio con RUT Inválido (Esperado HTTP 400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OIRS-Nonce",
+                "value": "{{public_nonce}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_cesfam\": 1,\n  \"rut_ciudadano\": \"12345678-9\",\n  \"nombre_ciudadano\": \"Prueba RUT Inválido\",\n  \"tipo_solicitud\": \"Reclamo\",\n  \"motivo\": \"Debe ser rechazado por Módulo 11.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/wp-json/oirs/v1/folios",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "wp-json",
+                "oirs",
+                "v1",
+                "folios"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 por RUT inválido', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CP-FUNC-01: Crear Folio Anónimo (sin RUT ni Teléfono)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OIRS-Nonce",
+                "value": "{{public_nonce}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_cesfam\": 1,\n  \"nombre_ciudadano\": \"Vecino Anónimo\",\n  \"tipo_solicitud\": \"Sugerencia\",\n  \"motivo\": \"Mejorar señalética de acceso en sala de espera.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/wp-json/oirs/v1/folios",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "wp-json",
+                "oirs",
+                "v1",
+                "folios"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201 y seguimiento_disponible false', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.seguimiento_disponible).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear Encuesta Anónima (POST /encuestas)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OIRS-Nonce",
+                "value": "{{public_nonce}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_cesfam\": 1,\n  \"calificacion\": 5,\n  \"tiempo_espera_adecuado\": 1,\n  \"comentario\": \"Excelente atención del equipo de salud.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/wp-json/oirs/v1/encuestas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "wp-json",
+                "oirs",
+                "v1",
+                "encuestas"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Bandeja, Anti-IDOR y RBAC (Sesión Autenticada)",
+      "item": [
+        {
+          "name": "CP-SEC-01: Listar Folios sin sesión (HTTP 401) o con sesión",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-WP-Nonce",
+                "value": "{{wp_nonce}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/wp-json/oirs/v1/folios",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "wp-json",
+                "oirs",
+                "v1",
+                "folios"
+              ]
+            }
+          }
+        },
+        {
+          "name": "CP-SEC-04: Anti-IDOR Lista Cruzada (?id_cesfam=2 con oirs_cesfam1)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-WP-Nonce",
+                "value": "{{wp_nonce}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/wp-json/oirs/v1/folios?id_cesfam=2",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "wp-json",
+                "oirs",
+                "v1",
+                "folios"
+              ],
+              "query": [
+                {
+                  "key": "id_cesfam",
+                  "value": "2"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "CP-SEC-05: Anti-IDOR Detalle Cruzado (OIRS-2026-0003)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-WP-Nonce",
+                "value": "{{wp_nonce}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/wp-json/oirs/v1/folios/OIRS-2026-0003",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "wp-json",
+                "oirs",
+                "v1",
+                "folios",
+                "OIRS-2026-0003"
+              ]
+            }
+          }
+        },
+        {
+          "name": "CP-SEC-07a: Actualizar Estado (PUT /folios/{{folio_id}}/estado)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-WP-Nonce",
+                "value": "{{wp_nonce}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estado\": \"Respondido\",\n  \"respuesta_certificada\": \"Respuesta oficial de prueba.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/wp-json/oirs/v1/folios/{{folio_id}}/estado",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "wp-json",
+                "oirs",
+                "v1",
+                "folios",
+                "{{folio_id}}",
+                "estado"
+              ]
+            }
+          }
+        },
+        {
+          "name": "CP-SEC-06 / CP-SEC-07b: Métricas Departamentales (GET /metricas)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-WP-Nonce",
+                "value": "{{wp_nonce}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/wp-json/oirs/v1/metricas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "wp-json",
+                "oirs",
+                "v1",
+                "metricas"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
