@@ -69,6 +69,11 @@
 
         if (opts.usePublicNonce) {
             headers['X-OIRS-Nonce'] = config.publicNonce || '';
+            /* Corrección DEF-API-01: preserva la sesión autenticada en WP REST para validar X-OIRS-Nonce sin degradar a usuario anónimo. */
+            var sesionActiva = (config.isLoggedIn === true || config.isLoggedIn === '1' || config.isLoggedIn === 1);
+            if (sesionActiva && config.wpRestNonce) {
+                headers['X-WP-Nonce'] = config.wpRestNonce;
+            }
         }
         if (opts.useWpNonce) {
             headers['X-WP-Nonce'] = config.wpRestNonce || '';
