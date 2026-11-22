@@ -23,18 +23,21 @@ define( 'OIRS_DIGITAL_PATH', OIRS_PLUGIN_DIR );
 define( 'OIRS_DIGITAL_URL', OIRS_PLUGIN_URL );
 define( 'OIRS_DIGITAL_STORAGE_PATH', OIRS_PLUGIN_DIR . 'storage/logs/' );
 
-/* Carga de componentes de persistencia, auditoría, lógica pura y REST API. */
+/* Carga de componentes de persistencia, auditoría, lógica pura, REST API y vistas. */
 require_once OIRS_PLUGIN_DIR . 'includes/class-oirs-audit-logger.php';
 require_once OIRS_PLUGIN_DIR . 'includes/class-oirs-database.php';
 require_once OIRS_PLUGIN_DIR . 'includes/class-oirs-services.php';
 require_once OIRS_PLUGIN_DIR . 'includes/class-oirs-rest-controller.php';
+require_once OIRS_PLUGIN_DIR . 'includes/class-oirs-shortcodes.php';
 
-/* Inicializa esquema InnoDB, roles RBAC y datos semilla al activar el plugin. */
+/* Inicializa esquema InnoDB, roles RBAC, datos semilla y páginas demo al activar el plugin. */
 function oirs_digital_activate() {
     $database = new OIRS_Database();
     $database->instalar();
     $database->registrar_roles();
     $database->sembrar_datos_demo();
+
+    OIRS_Shortcodes::crear_paginas_demo();
 
     set_transient( 'oirs_digital_activated_notice', true, 60 );
 }
@@ -47,8 +50,11 @@ function oirs_digital_register_rest_routes() {
 }
 add_action( 'rest_api_init', 'oirs_digital_register_rest_routes' );
 
-/* Punto de entrada base del plugin. */
+/* Punto de entrada principal del plugin: inicializa vistas/shortcodes y aviso administrativo. */
 function oirs_digital_bootstrap() {
+    $shortcodes = new OIRS_Shortcodes();
+    $shortcodes->registrar();
+
     add_action( 'admin_notices', 'oirs_digital_admin_notice' );
 }
 add_action( 'plugins_loaded', 'oirs_digital_bootstrap' );
@@ -69,7 +75,7 @@ function oirs_digital_admin_notice() {
         '<div class="notice notice-success is-dismissible"><p>%s</p></div>',
         esc_html(
             sprintf(
-                'OIRS Digital - Salud Padre Las Casas (v%s) activado correctamente. Tablas, roles, datos iniciales y API REST operativos.',
+                'OIRS Digital - Salud Padre Las Casas (v%s) activado correctamente. Tablas, roles, datos iniciales, API REST y páginas operativas listos.',
                 OIRS_DIGITAL_VERSION
             )
         )
