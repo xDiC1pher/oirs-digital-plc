@@ -23,9 +23,11 @@ define( 'OIRS_DIGITAL_PATH', OIRS_PLUGIN_DIR );
 define( 'OIRS_DIGITAL_URL', OIRS_PLUGIN_URL );
 define( 'OIRS_DIGITAL_STORAGE_PATH', OIRS_PLUGIN_DIR . 'storage/logs/' );
 
-/* Carga de componentes de persistencia híbrida y auditoría JSON (Fase 1). */
+/* Carga de componentes de persistencia, auditoría, lógica pura y REST API. */
 require_once OIRS_PLUGIN_DIR . 'includes/class-oirs-audit-logger.php';
 require_once OIRS_PLUGIN_DIR . 'includes/class-oirs-database.php';
+require_once OIRS_PLUGIN_DIR . 'includes/class-oirs-services.php';
+require_once OIRS_PLUGIN_DIR . 'includes/class-oirs-rest-controller.php';
 
 /* Inicializa esquema InnoDB, roles RBAC y datos semilla al activar el plugin. */
 function oirs_digital_activate() {
@@ -37,6 +39,13 @@ function oirs_digital_activate() {
     set_transient( 'oirs_digital_activated_notice', true, 60 );
 }
 register_activation_hook( __FILE__, 'oirs_digital_activate' );
+
+/* Registra los endpoints REST del módulo en /wp-json/oirs/v1/. */
+function oirs_digital_register_rest_routes() {
+    $rest_controller = new OIRS_REST_Controller();
+    $rest_controller->registrar_rutas();
+}
+add_action( 'rest_api_init', 'oirs_digital_register_rest_routes' );
 
 /* Punto de entrada base del plugin. */
 function oirs_digital_bootstrap() {
@@ -60,7 +69,7 @@ function oirs_digital_admin_notice() {
         '<div class="notice notice-success is-dismissible"><p>%s</p></div>',
         esc_html(
             sprintf(
-                'OIRS Digital - Salud Padre Las Casas (v%s) activado correctamente. Tablas, roles y datos iniciales verificados.',
+                'OIRS Digital - Salud Padre Las Casas (v%s) activado correctamente. Tablas, roles, datos iniciales y API REST operativos.',
                 OIRS_DIGITAL_VERSION
             )
         )
