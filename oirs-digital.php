@@ -17,17 +17,28 @@ if ( ! defined( 'ABSPATH' ) ) {
 /* Constantes principales de versión y rutas del plugin. */
 define( 'OIRS_DIGITAL_VERSION', '1.0.0' );
 define( 'OIRS_DIGITAL_FILE', __FILE__ );
-define( 'OIRS_DIGITAL_PATH', plugin_dir_path( __FILE__ ) );
-define( 'OIRS_DIGITAL_URL', plugin_dir_url( __FILE__ ) );
-define( 'OIRS_DIGITAL_STORAGE_PATH', OIRS_DIGITAL_PATH . 'storage/logs/' );
+define( 'OIRS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
+define( 'OIRS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
+define( 'OIRS_DIGITAL_PATH', OIRS_PLUGIN_DIR );
+define( 'OIRS_DIGITAL_URL', OIRS_PLUGIN_URL );
+define( 'OIRS_DIGITAL_STORAGE_PATH', OIRS_PLUGIN_DIR . 'storage/logs/' );
 
-/* Marca el estado de activación para mostrar un aviso limpio al administrador. */
+/* Carga de componentes de persistencia híbrida y auditoría JSON (Fase 1). */
+require_once OIRS_PLUGIN_DIR . 'includes/class-oirs-audit-logger.php';
+require_once OIRS_PLUGIN_DIR . 'includes/class-oirs-database.php';
+
+/* Inicializa esquema InnoDB, roles RBAC y datos semilla al activar el plugin. */
 function oirs_digital_activate() {
+    $database = new OIRS_Database();
+    $database->instalar();
+    $database->registrar_roles();
+    $database->sembrar_datos_demo();
+
     set_transient( 'oirs_digital_activated_notice', true, 60 );
 }
-register_activation_hook( OIRS_DIGITAL_FILE, 'oirs_digital_activate' );
+register_activation_hook( __FILE__, 'oirs_digital_activate' );
 
-/* Punto de entrada base del plugin sin lógica de base de datos ni API aún. */
+/* Punto de entrada base del plugin. */
 function oirs_digital_bootstrap() {
     add_action( 'admin_notices', 'oirs_digital_admin_notice' );
 }
@@ -49,7 +60,7 @@ function oirs_digital_admin_notice() {
         '<div class="notice notice-success is-dismissible"><p>%s</p></div>',
         esc_html(
             sprintf(
-                'OIRS Digital - Salud Padre Las Casas (v%s) activado correctamente. Estructura base inicializada.',
+                'OIRS Digital - Salud Padre Las Casas (v%s) activado correctamente. Tablas, roles y datos iniciales verificados.',
                 OIRS_DIGITAL_VERSION
             )
         )
