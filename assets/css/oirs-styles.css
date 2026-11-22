@@ -3,6 +3,24 @@
  * Diseño responsivo Mobile-First sin dependencias externas.
  */
 
+/* Corrección DEF-UI-01: acotado a páginas con shortcodes OIRS para limpiar H1 y márgenes del tema */
+body.oirs-page-active h1.wp-block-post-title,
+body.oirs-page-active .entry-title {
+    display: none;
+}
+
+body.oirs-page-active main.wp-block-group,
+body.oirs-page-active .wp-block-post-content,
+body.oirs-page-active .entry-content {
+    margin-top: 0 !important;
+    padding-top: 0.75rem !important;
+}
+
+body.oirs-page-active main.wp-block-group > .wp-block-group {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+}
+
 .oirs-app {
     --oirs-primary: #146c43;
     --oirs-primary-hover: #0f5132;
@@ -25,7 +43,7 @@
     padding: 16px;
     border-radius: 12px;
     max-width: 1120px;
-    margin: 20px auto;
+    margin: 8px auto 20px;
     box-sizing: border-box;
     line-height: 1.5;
 }
@@ -191,10 +209,28 @@
     padding: 10px 12px;
     border: 1px solid #cbd2d9;
     border-radius: 7px;
+    font-family: inherit;
     font-size: 0.95rem;
+    line-height: 1.5;
     color: var(--oirs-text);
     background-color: #ffffff;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* Corrección DEF-UI-02: homologación tipográfica sans-serif y placeholder en todos los textarea */
+.oirs-app textarea {
+    font-family: inherit;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    resize: vertical;
+}
+
+.oirs-app input::placeholder,
+.oirs-app textarea::placeholder {
+    font-family: inherit;
+    font-size: 0.92rem;
+    color: #829ab1;
+    opacity: 1;
 }
 
 .oirs-field input:focus,
@@ -721,8 +757,20 @@
     padding: 12px;
 }
 
-.oirs-motivo-box p {
-    margin: 6px 0 0 0;
+.oirs-motivo-box .oirs-meta-label {
+    display: block;
+    margin-bottom: 6px;
+}
+
+/* Corrección DEF-UI-03: proporción tipográfica explícita en motivo y respuesta dentro del modal */
+.oirs-motivo-box p,
+#oirs-detalle-motivo {
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 400;
+    line-height: 1.55;
+    color: #1f2937;
+    margin: 0;
     white-space: pre-wrap;
 }
 
@@ -921,9 +969,15 @@
 
 /* Adaptación responsiva móvil */
 @media (max-width: 768px) {
+    body.oirs-page-active main.wp-block-group,
+    body.oirs-page-active .wp-block-post-content,
+    body.oirs-page-active .entry-content {
+        padding-top: 0.4rem !important;
+    }
+
     .oirs-app {
         padding: 10px;
-        margin: 10px auto;
+        margin: 4px auto 12px;
     }
 
     .oirs-header {

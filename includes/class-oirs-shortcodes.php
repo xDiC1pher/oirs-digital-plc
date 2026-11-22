@@ -10,6 +10,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class OIRS_Shortcodes {
 
+    /* Shortcodes del módulo para identificar vistas OIRS en body_class. */
+    private const SHORTCODES_OIRS = array(
+        'oirs_formulario_rsc',
+        'oirs_encuesta_anonima',
+        'oirs_bandeja_admin',
+        'oirs_dashboard_depto',
+    );
+
     /* Definición de páginas operativas que se crean automáticamente al activar el plugin. */
     private const PAGINAS_DEMO = array(
         'solicitud' => array(
@@ -46,6 +54,35 @@ class OIRS_Shortcodes {
         add_shortcode( 'oirs_dashboard_depto', array( $this, 'render_dashboard_depto' ) );
 
         add_action( 'wp_enqueue_scripts', array( $this, 'encolar_assets' ) );
+        add_filter( 'body_class', array( $this, 'agregar_body_class' ) );
+    }
+
+    /**
+     * Añade la clase oirs-page-active al body únicamente en páginas que renderizan shortcodes OIRS.
+     *
+     * @param array<int, string> $classes Clases CSS actuales del elemento body.
+     * @return array<int, string>
+     */
+    public function agregar_body_class( array $classes ): array {
+        if ( ! is_singular() ) {
+            return $classes;
+        }
+
+        $post = get_queried_object();
+        if ( ! ( $post instanceof WP_Post ) ) {
+            return $classes;
+        }
+
+        foreach ( self::SHORTCODES_OIRS as $shortcode ) {
+            if ( has_shortcode( $post->post_content, $shortcode ) ) {
+                if ( ! in_array( 'oirs-page-active', $classes, true ) ) {
+                    $classes[] = 'oirs-page-active';
+                }
+                break;
+            }
+        }
+
+        return $classes;
     }
 
     /**
