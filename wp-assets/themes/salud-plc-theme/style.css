@@ -1,0 +1,590 @@
+/*
+Theme Name: Salud Padre Las Casas
+Theme URI: /
+Author: Departamento de Salud Municipal de Padre Las Casas
+Description: Tema institucional ligero Mobile-First del Departamento de Salud Municipal de Padre Las Casas con integracion nativa para OIRS Digital (Ley N. 20.584). Cero dependencias externas.
+Version: 1.0.0
+Requires PHP: 8.3
+Text Domain: salud-plc
+*/
+
+/* Variables institucionales aisladas bajo prefijo plc */
+:root {
+    --plc-primary: #146c43;
+    --plc-primary-dark: #0f5434;
+    --plc-primary-soft: #e8f5ee;
+    --plc-accent: #198754;
+    --plc-ink: #111827;
+    --plc-muted: #4b5563;
+    --plc-border: #dce5e0;
+    --plc-bg: #f4f7f6;
+    --plc-white: #ffffff;
+    --plc-radius: 12px;
+    --plc-shadow: 0 4px 18px rgba(15, 84, 52, 0.08);
+}
+
+/* Base tipografica y reset acotado */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body.plc-body {
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--plc-ink);
+    background-color: var(--plc-bg);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.plc-container {
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 20px;
+}
+
+/* Franja superior institucional */
+.plc-topbar {
+    background-color: var(--plc-primary-dark);
+    color: #e6f4ec;
+    font-size: 0.85rem;
+}
+
+.plc-topbar-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 0;
+}
+
+.plc-topbar-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+}
+
+.plc-topbar-link {
+    color: #ffffff;
+    text-decoration: none;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    transition: background-color 0.2s ease;
+}
+
+.plc-topbar-link:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Cabecera principal y navegacion publica */
+.plc-header {
+    background-color: var(--plc-white);
+    border-bottom: 1px solid var(--plc-border);
+    position: sticky;
+    top: 0;
+    z-index: 90;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+}
+
+.plc-header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    min-height: 74px;
+    padding: 10px 0;
+}
+
+.plc-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    text-decoration: none;
+    color: var(--plc-ink);
+}
+
+.plc-brand-badge {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background-color: var(--plc-primary);
+    color: var(--plc-white);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.plc-brand-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.plc-brand-title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--plc-primary-dark);
+}
+
+.plc-brand-sub {
+    font-size: 0.78rem;
+    color: var(--plc-muted);
+}
+
+.plc-menu-toggle {
+    display: none;
+    background-color: var(--plc-primary-soft);
+    color: var(--plc-primary-dark);
+    border: 1px solid var(--plc-border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.plc-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.plc-nav-link {
+    text-decoration: none;
+    color: var(--plc-ink);
+    font-size: 0.93rem;
+    font-weight: 500;
+    padding: 8px 12px;
+    border-radius: 8px;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.plc-nav-link:hover,
+.plc-nav-link.is-active {
+    background-color: var(--plc-primary-soft);
+    color: var(--plc-primary-dark);
+    font-weight: 600;
+}
+
+.plc-nav-cta {
+    text-decoration: none;
+    background-color: var(--plc-primary);
+    color: var(--plc-white);
+    font-size: 0.9rem;
+    font-weight: 600;
+    padding: 9px 15px;
+    border-radius: 8px;
+    margin-left: 6px;
+    transition: background-color 0.2s ease;
+}
+
+.plc-nav-cta:hover {
+    background-color: var(--plc-primary-dark);
+    color: var(--plc-white);
+}
+
+/* Contenido principal */
+.plc-main {
+    flex: 1;
+}
+
+.plc-main--oirs {
+    padding: 28px 0 48px;
+}
+
+/* Hero institucional */
+.plc-hero {
+    background: linear-gradient(135deg, var(--plc-primary-dark) 0%, var(--plc-primary) 65%, #1d7f50 100%);
+    color: var(--plc-white);
+    padding: 58px 0;
+}
+
+.plc-hero-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 32px;
+    align-items: center;
+}
+
+.plc-eyebrow {
+    display: inline-block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    background-color: rgba(255, 255, 255, 0.16);
+    padding: 5px 12px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+}
+
+.plc-hero h1 {
+    margin: 0 0 14px;
+    font-size: 2.25rem;
+    line-height: 1.18;
+    font-weight: 800;
+    color: var(--plc-white);
+}
+
+.plc-hero p {
+    margin: 0 0 24px;
+    font-size: 1.04rem;
+    color: #e6f4ec;
+    max-width: 620px;
+}
+
+.plc-btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.plc-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.95rem;
+    padding: 11px 20px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.plc-btn-primary {
+    background-color: var(--plc-primary);
+    color: var(--plc-white);
+}
+
+.plc-btn-primary:hover {
+    background-color: var(--plc-primary-dark);
+    color: var(--plc-white);
+}
+
+.plc-btn-light {
+    background-color: var(--plc-white);
+    color: var(--plc-primary-dark);
+}
+
+.plc-btn-light:hover {
+    background-color: var(--plc-primary-soft);
+}
+
+.plc-btn-outline-light {
+    background-color: transparent;
+    color: var(--plc-white);
+    border-color: rgba(255, 255, 255, 0.6);
+}
+
+.plc-btn-outline-light:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.plc-btn-outline {
+    background-color: var(--plc-white);
+    color: var(--plc-primary-dark);
+    border-color: var(--plc-primary);
+}
+
+.plc-btn-outline:hover {
+    background-color: var(--plc-primary-soft);
+}
+
+.plc-hero-card {
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: var(--plc-radius);
+    padding: 24px;
+}
+
+.plc-hero-card h2 {
+    margin: 0 0 12px;
+    font-size: 1.15rem;
+    color: var(--plc-white);
+}
+
+.plc-hero-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 0.93rem;
+}
+
+.plc-hero-list li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.plc-check {
+    font-weight: 800;
+    color: #a7f3d0;
+}
+
+/* Cabecera de paginas internas */
+.plc-page-banner {
+    background-color: var(--plc-primary);
+    color: var(--plc-white);
+    padding: 36px 0;
+}
+
+.plc-page-banner h1 {
+    margin: 0 0 8px;
+    font-size: 1.9rem;
+    font-weight: 800;
+    color: var(--plc-white);
+}
+
+.plc-page-banner p {
+    margin: 0;
+    color: #e6f4ec;
+    max-width: 720px;
+}
+
+/* Secciones y grillas */
+.plc-section {
+    padding: 46px 0;
+}
+
+.plc-section--white {
+    background-color: var(--plc-white);
+    border-top: 1px solid var(--plc-border);
+    border-bottom: 1px solid var(--plc-border);
+}
+
+.plc-section-head {
+    margin-bottom: 26px;
+}
+
+.plc-section-head h2 {
+    margin: 0 0 6px;
+    font-size: 1.55rem;
+    color: var(--plc-primary-dark);
+}
+
+.plc-section-head p {
+    margin: 0;
+    color: var(--plc-muted);
+}
+
+.plc-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.plc-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.plc-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.plc-card {
+    background-color: var(--plc-white);
+    border: 1px solid var(--plc-border);
+    border-radius: var(--plc-radius);
+    padding: 22px;
+    box-shadow: var(--plc-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.plc-card h3 {
+    margin: 0;
+    font-size: 1.1rem;
+    color: var(--plc-primary-dark);
+}
+
+.plc-card p {
+    margin: 0;
+    color: var(--plc-muted);
+    font-size: 0.94rem;
+}
+
+.plc-tag {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--plc-primary-dark);
+    background-color: var(--plc-primary-soft);
+    padding: 4px 10px;
+    border-radius: 999px;
+}
+
+.plc-meta-list {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.88rem;
+    color: var(--plc-ink);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.plc-callout {
+    background-color: var(--plc-primary-soft);
+    border-left: 4px solid var(--plc-primary);
+    border-radius: 10px;
+    padding: 22px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+}
+
+.plc-callout h3 {
+    margin: 0 0 4px;
+    color: var(--plc-primary-dark);
+}
+
+.plc-callout p {
+    margin: 0;
+    color: var(--plc-muted);
+    font-size: 0.94rem;
+}
+
+/* Pie de pagina municipal sin creditos de WordPress */
+.plc-footer {
+    background-color: #102a1d;
+    color: #d6e6dd;
+    padding-top: 42px;
+    margin-top: auto;
+}
+
+.plc-footer-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr;
+    gap: 28px;
+    padding-bottom: 32px;
+}
+
+.plc-footer h3 {
+    margin: 0 0 12px;
+    font-size: 1rem;
+    color: var(--plc-white);
+}
+
+.plc-footer p {
+    margin: 0 0 10px;
+    font-size: 0.9rem;
+    color: #c2d8cc;
+}
+
+.plc-footer-links {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.9rem;
+}
+
+.plc-footer-links a {
+    color: #d6e6dd;
+    text-decoration: none;
+}
+
+.plc-footer-links a:hover {
+    color: var(--plc-white);
+    text-decoration: underline;
+}
+
+.plc-footer-bottom {
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    padding: 16px 0;
+    font-size: 0.84rem;
+    color: #a8c4b5;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+/* Adaptacion responsiva Mobile-First */
+@media (max-width: 960px) {
+    .plc-hero-grid,
+    .plc-grid-4,
+    .plc-grid-3,
+    .plc-footer-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .plc-menu-toggle {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .plc-nav {
+        display: none;
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+        padding-top: 12px;
+        border-top: 1px solid var(--plc-border);
+    }
+
+    .plc-nav.is-open {
+        display: flex;
+    }
+
+    .plc-header-inner {
+        flex-wrap: wrap;
+    }
+
+    .plc-nav-cta {
+        margin-left: 0;
+        text-align: center;
+    }
+}
+
+@media (max-width: 640px) {
+    .plc-hero {
+        padding: 38px 0;
+    }
+
+    .plc-hero h1 {
+        font-size: 1.7rem;
+    }
+
+    .plc-hero-grid,
+    .plc-grid-4,
+    .plc-grid-3,
+    .plc-grid-2,
+    .plc-footer-grid {
+        grid-template-columns: 1fr;
+    }
+}
