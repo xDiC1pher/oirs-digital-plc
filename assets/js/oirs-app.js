@@ -1,6 +1,7 @@
 /*
- * Lógica cliente modular del módulo OIRS Digital - Salud Padre Las Casas.
- * Comunicación AJAX con WP REST API (/wp-json/oirs/v1/) y construcción segura del DOM.
+ * Lógica cliente modular del módulo OIRS Digital v2.0 - Salud Padre Las Casas.
+ * Comunicación AJAX con WP REST API (/wp-json/oirs/v1/), doble Nonce (DEF-API-01),
+ * modal institucional reutilizable (sin window.confirm/alert) y contingencia de BD.
  */
 
 (function () {
@@ -62,7 +63,160 @@
         elemento.textContent = '';
     }
 
-    /* Ejecuta una petición fetch hacia la WP REST API manejando errores HTTP 400/403/500. */
+    /*
+     * Modal institucional reutilizable (reemplaza window.confirm / window.alert).
+     * Retorna una Promise<boolean> con la decisión explícita del usuario.
+     */
+    function oirsConfirmModal(opciones) {
+        var opts = opciones || {};
+        var titulo = opts.titulo || 'Confirmar acción';
+        var mensaje = opts.mensaje || '¿Desea continuar con esta operación?';
+        var textoConfirmar = opts.textoConfirmar || 'Confirmar';
+        var textoCancelar = opts.textoCancelar || 'Cancelar';
+        var esPeligro = opts.esPeligro === true;
+
+        return new Promise(function (resolve) {
+            var existente = document.getElementById('oirs-confirm-modal-backdrop');
+            if (existente && existente.parentNode) {
+                existente.parentNode.removeChild(existente);
+            }
+
+            var backdrop = crearElemento('div', 'oirs-modal-backdrop oirs-modal-top');
+            backdrop.id = 'oirs-confirm-modal-backdrop';
+            backdrop.setAttribute('role', 'dialog');
+            backdrop.setAttribute('aria-modal', 'true');
+            backdrop.setAttribute('aria-labelledby', 'oirs-confirm-modal-titulo');
+
+            var caja = crearElemento('div', 'oirs-modal oirs-modal-sm');
+            var cabecera = crearElemento('div', 'oirs-confirm-header');
+            var icono = crearElemento(
+                'span',
+                esPeligro ? 'oirs-confirm-badge oirs-confirm-badge-danger' : 'oirs-confirm-badge',
+                esPeligro ? '!' : '?'
+            );
+            var h3 = crearElemento('h3', 'oirs-modal-title', titulo);
+            h3.id = 'oirs-confirm-modal-titulo';
+            cabecera.appendChild(icono);
+            cabecera.appendChild(h3);
+
+            var parrafo = crearElemento('p', 'oirs-modal-text', mensaje);
+
+            var acciones = crearElemento('div', 'oirs-modal-actions');
+            var btnCancelar = crearElemento('button', 'oirs-btn oirs-btn-secondary', textoCancelar);
+            btnCancelar.type = 'button';
+
+            var btnConfirmar = crearElemento(
+                'button',
+                esPeligro ? 'oirs-btn oirs-btn-danger' : 'oirs-btn oirs-btn-primary',
+                textoConfirmar
+            );
+            btnConfirmar.type = 'button';
+
+            acciones.appendChild(btnCancelar);
+            acciones.appendChild(btnConfirmar);
+
+            caja.appendChild(cabecera);
+            caja.appendChild(parrafo);
+            caja.appendChild(acciones);
+            backdrop.appendChild(caja);
+            document.body.appendChild(backdrop);
+
+            function cerrar(resultado) {
+                document.removeEventListener('keydown', manejarTecla);
+                if (backdrop.parentNode) {
+                    backdrop.parentNode.removeChild(backdrop);
+                }
+                resolve(resultado);
+            }
+
+            function manejarTecla(ev) {
+                if (ev.key === 'Escape') {
+                    cerrar(false);
+                }
+            }
+
+            btnCancelar.addEventListener('click', function () {
+                cerrar(false);
+            });
+            btnConfirmar.addEventListener('click', function () {
+                cerrar(true);
+            });
+            backdrop.addEventListener('click', function (ev) {
+                if (ev.target === backdrop) {
+                    cerrar(false);
+                }
+            });
+            document.addEventListener('keydown', manejarTecla);
+
+            btnConfirmar.focus();
+        });
+    }
+
+    /*
+     * Modal institucional de contingencia cuando la base de datos no está disponible
+     * o el servidor devuelve error 500/503/HTML o falla de conexión.
+     */
+    function oirsMostrarModalErrorBD() {
+        var existente = document.getElementById('oirs-db-error-backdrop');
+        if (existente) {
+            return;
+        }
+
+        var backdrop = crearElemento('div', 'oirs-modal-backdrop oirs-modal-top');
+        backdrop.id = 'oirs-db-error-backdrop';
+        backdrop.setAttribute('role', 'alertdialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.setAttribute('aria-labelledby', 'oirs-db-error-titulo');
+
+        var caja = crearElemento('div', 'oirs-modal oirs-modal-sm');
+        var cabecera = crearElemento('div', 'oirs-confirm-header');
+        var icono = crearElemento('span', 'oirs-confirm-badge oirs-confirm-badge-danger', '!');
+        var h3 = crearElemento('h3', 'oirs-modal-title', 'Servicio temporalmente no disponible');
+        h3.id = 'oirs-db-error-titulo';
+        cabecera.appendChild(icono);
+        cabecera.appendChild(h3);
+
+        var parrafo = crearElemento(
+            'p',
+            'oirs-modal-text',
+            'La base de datos del portal OIRS no se encuentra disponible en este momento debido a mantención o a una interrupción temporal del servicio.'
+        );
+
+        var nota = crearElemento(
+            'div',
+            'oirs-db-error-note',
+            'Puede cerrar esta pestaña con tranquilidad e intentar nuevamente en unos minutos. Sus registros previos permanecen resguardados.'
+        );
+
+        var acciones = crearElemento('div', 'oirs-modal-actions');
+        var btnCerrar = crearElemento('button', 'oirs-btn oirs-btn-primary', 'Entendido');
+        btnCerrar.type = 'button';
+
+        acciones.appendChild(btnCerrar);
+        caja.appendChild(cabecera);
+        caja.appendChild(parrafo);
+        caja.appendChild(nota);
+        caja.appendChild(acciones);
+        backdrop.appendChild(caja);
+        document.body.appendChild(backdrop);
+
+        function cerrar() {
+            if (backdrop.parentNode) {
+                backdrop.parentNode.removeChild(backdrop);
+            }
+        }
+
+        btnCerrar.addEventListener('click', cerrar);
+        backdrop.addEventListener('click', function (ev) {
+            if (ev.target === backdrop) {
+                cerrar();
+            }
+        });
+
+        btnCerrar.focus();
+    }
+
+    /* Ejecuta una petición fetch hacia la WP REST API preservando DEF-API-01 y capturando BD caída. */
     function apiFetch(ruta, opciones) {
         var opts = opciones || {};
         var headers = Object.assign({ 'Accept': 'application/json' }, opts.headers || {});
@@ -87,7 +241,23 @@
             credentials: 'same-origin',
             headers: headers,
             body: opts.body ? JSON.stringify(opts.body) : undefined
+        }).catch(function () {
+            oirsMostrarModalErrorBD();
+            var errRed = new Error('La base de datos no está disponible o se perdió la conexión. Puede cerrar esta pestaña.');
+            errRed.isDbError = true;
+            throw errRed;
         }).then(function (response) {
+            var contentType = (response.headers && response.headers.get('Content-Type')) || '';
+            var esHtml = contentType.toLowerCase().indexOf('text/html') !== -1;
+
+            if (response.status === 500 || response.status === 503 || esHtml) {
+                oirsMostrarModalErrorBD();
+                var errServicio = new Error('La base de datos no está disponible temporalmente. Puede cerrar esta pestaña.');
+                errServicio.status = response.status;
+                errServicio.isDbError = true;
+                throw errServicio;
+            }
+
             return response.json().catch(function () {
                 return {};
             }).then(function (data) {
@@ -138,7 +308,7 @@
                 });
             });
         }).catch(function () {
-            /* Mantiene las opciones ya renderizadas por el servidor en caso de falla de red. */
+            /* Mantiene las opciones ya renderizadas por el servidor en caso de falla. */
         });
     }
 
@@ -149,6 +319,98 @@
             return true;
         }
         return /^[1-9][0-9]{5,7}-?[0-9K]$/.test(limpio);
+    }
+
+    /* Inicializa los botones de cierre de sesión AJAX sin exponer wp-login.php. */
+    function inicializarBotonesLogout() {
+        var botones = document.querySelectorAll('[data-oirs-logout="1"]');
+        if (!botones.length) {
+            return;
+        }
+
+        botones.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                oirsConfirmModal({
+                    titulo: 'Cerrar sesión',
+                    mensaje: '¿Desea cerrar su sesión activa en el portal interno OIRS?',
+                    textoConfirmar: 'Cerrar sesión',
+                    textoCancelar: 'Continuar en sesión'
+                }).then(function (confirmado) {
+                    if (!confirmado) {
+                        return;
+                    }
+                    btn.disabled = true;
+                    btn.textContent = 'Cerrando...';
+
+                    apiFetch('auth/logout', {
+                        method: 'POST',
+                        useWpNonce: true
+                    }).then(function (data) {
+                        var destino = (data && data.redirect_url) || (config.urls && config.urls.acceso) || '/oirs-acceso/';
+                        window.location.assign(destino);
+                    }).catch(function () {
+                        btn.disabled = false;
+                        btn.textContent = 'Cerrar sesión';
+                    });
+                });
+            });
+        });
+    }
+
+    /* Inicializa el formulario de acceso de funcionarios en frontend ([oirs_login]). */
+    function inicializarLoginFrontend() {
+        var form = document.getElementById('oirs-form-login');
+        if (!form) {
+            return;
+        }
+
+        var campoUsuario = document.getElementById('oirs-login-usuario');
+        var campoPassword = document.getElementById('oirs-login-password');
+        var campoRecordar = document.getElementById('oirs-login-recordar');
+        var btnEnviar = document.getElementById('oirs-login-enviar');
+        var alerta = document.getElementById('oirs-login-alert');
+
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            ocultarAlerta(alerta);
+            campoUsuario.classList.remove('is-invalid');
+            campoPassword.classList.remove('is-invalid');
+
+            var usuario = campoUsuario.value.trim();
+            var password = campoPassword.value;
+
+            if (!usuario || !password) {
+                if (!usuario) {
+                    campoUsuario.classList.add('is-invalid');
+                }
+                if (!password) {
+                    campoPassword.classList.add('is-invalid');
+                }
+                mostrarAlerta(alerta, 'error', 'Ingrese su usuario o correo electrónico y su contraseña.');
+                return;
+            }
+
+            btnEnviar.disabled = true;
+            btnEnviar.textContent = 'Verificando...';
+
+            apiFetch('auth/login', {
+                method: 'POST',
+                usePublicNonce: true,
+                body: {
+                    usuario: usuario,
+                    password: password,
+                    recordar: campoRecordar && campoRecordar.checked ? 1 : 0
+                }
+            }).then(function (data) {
+                mostrarAlerta(alerta, 'success', (data && data.mensaje) || 'Inicio de sesión correcto.');
+                var destino = (data && data.redirect_url) || (config.urls && config.urls.bandeja) || '/oirs-bandeja/';
+                window.location.assign(destino);
+            }).catch(function (error) {
+                mostrarAlerta(alerta, 'error', error.message);
+                btnEnviar.disabled = false;
+                btnEnviar.textContent = 'Iniciar Sesión';
+            });
+        });
     }
 
     /* Inicializa la vista del Formulario RSC ([oirs_formulario_rsc]). */
@@ -180,7 +442,17 @@
 
         if (btnLimpiar) {
             btnLimpiar.addEventListener('click', function () {
-                resetearFormulario();
+                oirsConfirmModal({
+                    titulo: 'Limpiar formulario',
+                    mensaje: '¿Desea borrar todos los datos ingresados en el formulario de solicitud OIRS?',
+                    textoConfirmar: 'Sí, limpiar todo',
+                    textoCancelar: 'Cancelar',
+                    esPeligro: true
+                }).then(function (confirmado) {
+                    if (confirmado) {
+                        resetearFormulario();
+                    }
+                });
             });
         }
 
@@ -236,42 +508,53 @@
                 return;
             }
 
-            btnEnviar.disabled = true;
-            btnEnviar.textContent = 'Enviando...';
-
-            var payload = {
-                rut_ciudadano: campoRut.value.trim(),
-                nombre_ciudadano: campoNombre.value.trim(),
-                telefono: campoTel.value.trim(),
-                correo: campoCorreo.value.trim(),
-                id_cesfam: parseInt(campoCesfam.value, 10),
-                tipo_solicitud: campoTipo.value,
-                motivo: campoMotivo.value.trim()
-            };
-
-            apiFetch('folios', {
-                method: 'POST',
-                usePublicNonce: true,
-                body: payload
-            }).then(function (data) {
-                if (folioEl) {
-                    folioEl.textContent = textoSeguro(data.id_folio || '');
+            oirsConfirmModal({
+                titulo: 'Confirmar envío de solicitud',
+                mensaje: '¿Confirma que desea registrar esta solicitud OIRS con los antecedentes ingresados?',
+                textoConfirmar: 'Sí, enviar solicitud',
+                textoCancelar: 'Revisar datos'
+            }).then(function (confirmado) {
+                if (!confirmado) {
+                    return;
                 }
-                if (avisoAnonimo) {
-                    if (data.seguimiento_disponible === false) {
-                        avisoAnonimo.classList.remove('oirs-hidden');
-                    } else {
-                        avisoAnonimo.classList.add('oirs-hidden');
+
+                btnEnviar.disabled = true;
+                btnEnviar.textContent = 'Enviando...';
+
+                var payload = {
+                    rut_ciudadano: campoRut.value.trim(),
+                    nombre_ciudadano: campoNombre.value.trim(),
+                    telefono: campoTel.value.trim(),
+                    correo: campoCorreo.value.trim(),
+                    id_cesfam: parseInt(campoCesfam.value, 10),
+                    tipo_solicitud: campoTipo.value,
+                    motivo: campoMotivo.value.trim()
+                };
+
+                apiFetch('folios', {
+                    method: 'POST',
+                    usePublicNonce: true,
+                    body: payload
+                }).then(function (data) {
+                    if (folioEl) {
+                        folioEl.textContent = textoSeguro(data.id_folio || '');
                     }
-                }
-                if (modal) {
-                    modal.classList.remove('oirs-hidden');
-                }
-            }).catch(function (error) {
-                mostrarAlerta(alerta, 'error', error.message);
-            }).finally(function () {
-                btnEnviar.disabled = false;
-                btnEnviar.textContent = 'Enviar Solicitud';
+                    if (avisoAnonimo) {
+                        if (data.seguimiento_disponible === false) {
+                            avisoAnonimo.classList.remove('oirs-hidden');
+                        } else {
+                            avisoAnonimo.classList.add('oirs-hidden');
+                        }
+                    }
+                    if (modal) {
+                        modal.classList.remove('oirs-hidden');
+                    }
+                }).catch(function (error) {
+                    mostrarAlerta(alerta, 'error', error.message);
+                }).finally(function () {
+                    btnEnviar.disabled = false;
+                    btnEnviar.textContent = 'Enviar Solicitud';
+                });
             });
         });
     }
@@ -340,7 +623,19 @@
         }
 
         if (btnLimpiar) {
-            btnLimpiar.addEventListener('click', resetearEncuesta);
+            btnLimpiar.addEventListener('click', function () {
+                oirsConfirmModal({
+                    titulo: 'Limpiar encuesta',
+                    mensaje: '¿Desea borrar todas las respuestas seleccionadas en la encuesta de satisfacción?',
+                    textoConfirmar: 'Sí, limpiar todo',
+                    textoCancelar: 'Cancelar',
+                    esPeligro: true
+                }).then(function (confirmado) {
+                    if (confirmado) {
+                        resetearEncuesta();
+                    }
+                });
+            });
         }
 
         if (btnOtra) {
@@ -380,26 +675,37 @@
                 return;
             }
 
-            btnEnviar.disabled = true;
-            btnEnviar.textContent = 'Enviando...';
-
-            apiFetch('encuestas', {
-                method: 'POST',
-                usePublicNonce: true,
-                body: {
-                    id_cesfam: parseInt(campoCesfam.value, 10),
-                    calificacion: calificacion,
-                    tiempo_espera_adecuado: parseInt(radioEspera.value, 10),
-                    comentario: campoComentario.value.trim()
+            oirsConfirmModal({
+                titulo: 'Confirmar envío de encuesta',
+                mensaje: '¿Desea registrar su evaluación anónima de satisfacción usuaria?',
+                textoConfirmar: 'Sí, enviar encuesta',
+                textoCancelar: 'Revisar respuestas'
+            }).then(function (confirmado) {
+                if (!confirmado) {
+                    return;
                 }
-            }).then(function () {
-                form.classList.add('oirs-hidden');
-                panelExito.classList.remove('oirs-hidden');
-            }).catch(function (error) {
-                mostrarAlerta(alerta, 'error', error.message);
-            }).finally(function () {
-                btnEnviar.disabled = false;
-                btnEnviar.textContent = 'Enviar Encuesta';
+
+                btnEnviar.disabled = true;
+                btnEnviar.textContent = 'Enviando...';
+
+                apiFetch('encuestas', {
+                    method: 'POST',
+                    usePublicNonce: true,
+                    body: {
+                        id_cesfam: parseInt(campoCesfam.value, 10),
+                        calificacion: calificacion,
+                        tiempo_espera_adecuado: parseInt(radioEspera.value, 10),
+                        comentario: campoComentario.value.trim()
+                    }
+                }).then(function () {
+                    form.classList.add('oirs-hidden');
+                    panelExito.classList.remove('oirs-hidden');
+                }).catch(function (error) {
+                    mostrarAlerta(alerta, 'error', error.message);
+                }).finally(function () {
+                    btnEnviar.disabled = false;
+                    btnEnviar.textContent = 'Enviar Encuesta';
+                });
             });
         });
     }
@@ -467,9 +773,12 @@
         var inputFolioId = document.getElementById('oirs-estado-folio-id');
         var selectEstado = document.getElementById('oirs-estado-select');
         var textoRespuesta = document.getElementById('oirs-respuesta-texto');
+        var btnLimpiarEstado = document.getElementById('oirs-btn-limpiar-estado');
         var btnGuardarEstado = document.getElementById('oirs-btn-guardar-estado');
         var avisoCerrado = document.getElementById('oirs-detalle-cerrado-aviso');
         var respuestaReadonly = document.getElementById('oirs-respuesta-readonly');
+
+        var estadoOriginalFolio = '';
 
         function agregarMetaItem(contenedor, etiqueta, valor, nodoExtra) {
             var item = crearElemento('div', 'oirs-meta-item');
@@ -544,13 +853,17 @@
 
             if (formEstado && config.canManageCesfam) {
                 var estaCerrado = textoSeguro(folio.estado) === 'Cerrado';
+                estadoOriginalFolio = textoSeguro(folio.estado);
                 inputFolioId.value = textoSeguro(folio.id_folio);
-                selectEstado.value = textoSeguro(folio.estado);
+                selectEstado.value = estadoOriginalFolio;
                 textoRespuesta.value = textoSeguro(folio.respuesta_certificada || '');
 
                 selectEstado.disabled = estaCerrado;
                 textoRespuesta.disabled = estaCerrado;
                 btnGuardarEstado.disabled = estaCerrado;
+                if (btnLimpiarEstado) {
+                    btnLimpiarEstado.disabled = estaCerrado;
+                }
 
                 if (avisoCerrado) {
                     avisoCerrado.classList.toggle('oirs-hidden', !estaCerrado);
@@ -706,6 +1019,27 @@
             });
         }
 
+        if (btnLimpiarEstado && formEstado) {
+            btnLimpiarEstado.addEventListener('click', function () {
+                oirsConfirmModal({
+                    titulo: 'Limpiar resolución',
+                    mensaje: '¿Desea limpiar el texto de respuesta certificada y restablecer el estado seleccionado?',
+                    textoConfirmar: 'Sí, limpiar todo',
+                    textoCancelar: 'Cancelar',
+                    esPeligro: true
+                }).then(function (confirmado) {
+                    if (!confirmado) {
+                        return;
+                    }
+                    if (estadoOriginalFolio) {
+                        selectEstado.value = estadoOriginalFolio;
+                    }
+                    textoRespuesta.value = '';
+                    ocultarAlerta(alertaDetalle);
+                });
+            });
+        }
+
         if (formEstado) {
             formEstado.addEventListener('submit', function (event) {
                 event.preventDefault();
@@ -716,28 +1050,45 @@
                     return;
                 }
 
-                btnGuardarEstado.disabled = true;
-                btnGuardarEstado.textContent = 'Guardando...';
+                var estadoDestino = selectEstado.value;
+                var msgConfirm = (estadoDestino === 'Cerrado')
+                    ? '¿Confirma cambiar el folio ' + folioId + ' a estado "Cerrado"? Una vez cerrado no podrá editarse nuevamente.'
+                    : '¿Confirma actualizar el estado del folio ' + folioId + ' a "' + estadoDestino + '" y registrar el evento en la bitácora JSON?';
 
-                apiFetch('folios/' + encodeURIComponent(folioId) + '/estado', {
-                    method: 'PUT',
-                    useWpNonce: true,
-                    body: {
-                        estado: selectEstado.value,
-                        respuesta_certificada: textoRespuesta.value.trim()
+                oirsConfirmModal({
+                    titulo: 'Confirmar actualización de folio',
+                    mensaje: msgConfirm,
+                    textoConfirmar: 'Sí, actualizar folio',
+                    textoCancelar: 'Cancelar',
+                    esPeligro: estadoDestino === 'Cerrado'
+                }).then(function (confirmado) {
+                    if (!confirmado) {
+                        return;
                     }
-                }).then(function (respuesta) {
-                    if (respuesta && respuesta.folio) {
-                        poblarModalDetalle(respuesta.folio);
-                    }
-                    mostrarAlerta(alertaDetalle, 'success', (respuesta && respuesta.mensaje) || 'Folio actualizado correctamente.');
-                    cargarFolios();
-                }).catch(function (error) {
-                    mostrarAlerta(alertaDetalle, 'error', error.message);
-                }).finally(function () {
-                    var cerradoAhora = selectEstado.value === 'Cerrado' && selectEstado.disabled;
-                    btnGuardarEstado.disabled = cerradoAhora;
-                    btnGuardarEstado.textContent = 'Actualizar Folio y Guardar Log';
+
+                    btnGuardarEstado.disabled = true;
+                    btnGuardarEstado.textContent = 'Guardando...';
+
+                    apiFetch('folios/' + encodeURIComponent(folioId) + '/estado', {
+                        method: 'PUT',
+                        useWpNonce: true,
+                        body: {
+                            estado: estadoDestino,
+                            respuesta_certificada: textoRespuesta.value.trim()
+                        }
+                    }).then(function (respuesta) {
+                        if (respuesta && respuesta.folio) {
+                            poblarModalDetalle(respuesta.folio);
+                        }
+                        mostrarAlerta(alertaDetalle, 'success', (respuesta && respuesta.mensaje) || 'Folio actualizado correctamente.');
+                        cargarFolios();
+                    }).catch(function (error) {
+                        mostrarAlerta(alertaDetalle, 'error', error.message);
+                    }).finally(function () {
+                        var cerradoAhora = selectEstado.value === 'Cerrado' && selectEstado.disabled;
+                        btnGuardarEstado.disabled = cerradoAhora;
+                        btnGuardarEstado.textContent = 'Actualizar Folio y Guardar Log';
+                    });
                 });
             });
         }
@@ -870,11 +1221,322 @@
         cargarMetricas();
     }
 
+    /* Inicializa la vista de Gestión de Usuarios por CESFAM ([oirs_usuarios]). */
+    function inicializarGestionUsuarios() {
+        var form = document.getElementById('oirs-form-usuario');
+        var tbody = document.getElementById('oirs-usuarios-tbody');
+        if (!form || !tbody) {
+            return;
+        }
+
+        var tituloForm = document.getElementById('oirs-usr-form-titulo');
+        var inputId = document.getElementById('oirs-usr-id');
+        var inputLogin = document.getElementById('oirs-usr-login');
+        var inputNombre = document.getElementById('oirs-usr-nombre');
+        var inputEmail = document.getElementById('oirs-usr-email');
+        var inputPass = document.getElementById('oirs-usr-password');
+        var passReq = document.getElementById('oirs-usr-pass-req');
+        var passHelp = document.getElementById('oirs-usr-pass-help');
+        var selectRol = document.getElementById('oirs-usr-rol');
+        var selectCesfam = document.getElementById('oirs-usr-cesfam');
+        var cesfamReq = document.getElementById('oirs-usr-cesfam-req');
+        var alerta = document.getElementById('oirs-usr-alert');
+        var btnLimpiar = document.getElementById('oirs-usr-limpiar');
+        var btnGuardar = document.getElementById('oirs-usr-guardar');
+        var btnRefrescar = document.getElementById('oirs-usr-refrescar');
+
+        function actualizarDependenciaCesfam() {
+            var requiereCesfam = selectRol.value === 'oirs_encargado_cesfam';
+            selectCesfam.disabled = !requiereCesfam;
+            if (!requiereCesfam) {
+                selectCesfam.value = '';
+                selectCesfam.classList.remove('is-invalid');
+            }
+            if (cesfamReq) {
+                cesfamReq.classList.toggle('oirs-hidden', !requiereCesfam);
+            }
+        }
+
+        function resetearFormularioUsuario() {
+            form.reset();
+            inputId.value = '';
+            inputLogin.disabled = false;
+            if (tituloForm) {
+                tituloForm.textContent = 'Gestión de Usuarios por CESFAM';
+            }
+            if (passReq) {
+                passReq.classList.remove('oirs-hidden');
+            }
+            if (passHelp) {
+                passHelp.textContent = 'Se almacena mediante hashing seguro nativo de WordPress.';
+            }
+            btnGuardar.textContent = 'Crear Usuario';
+            form.querySelectorAll('.is-invalid').forEach(function (el) {
+                el.classList.remove('is-invalid');
+            });
+            ocultarAlerta(alerta);
+            actualizarDependenciaCesfam();
+        }
+
+        function cargarModoEdicion(usuario) {
+            ocultarAlerta(alerta);
+            form.querySelectorAll('.is-invalid').forEach(function (el) {
+                el.classList.remove('is-invalid');
+            });
+
+            inputId.value = String(usuario.id);
+            inputLogin.value = textoSeguro(usuario.user_login);
+            inputLogin.disabled = true;
+            inputNombre.value = textoSeguro(usuario.display_name);
+            inputEmail.value = textoSeguro(usuario.user_email);
+            inputPass.value = '';
+            selectRol.value = textoSeguro(usuario.rol);
+            actualizarDependenciaCesfam();
+            if (usuario.rol === 'oirs_encargado_cesfam' && usuario.oirs_id_cesfam) {
+                selectCesfam.value = String(usuario.oirs_id_cesfam);
+            }
+
+            if (tituloForm) {
+                tituloForm.textContent = 'Editar Usuario: ' + textoSeguro(usuario.user_login);
+            }
+            if (passReq) {
+                passReq.classList.add('oirs-hidden');
+            }
+            if (passHelp) {
+                passHelp.textContent = 'Dejar en blanco para conservar la contraseña actual (mínimo 8 caracteres si desea cambiarla).';
+            }
+            btnGuardar.textContent = 'Actualizar Usuario';
+            inputNombre.focus();
+        }
+
+        function cargarUsuarios() {
+            limpiarNodo(tbody);
+            var trLoad = document.createElement('tr');
+            var tdLoad = crearElemento('td', 'oirs-table-empty', 'Cargando cuentas OIRS...');
+            tdLoad.colSpan = 6;
+            trLoad.appendChild(tdLoad);
+            tbody.appendChild(trLoad);
+
+            apiFetch('usuarios', {
+                method: 'GET',
+                useWpNonce: true
+            }).then(function (data) {
+                var lista = (data && Array.isArray(data.usuarios)) ? data.usuarios : [];
+                limpiarNodo(tbody);
+
+                if (!lista.length) {
+                    var trVacio = document.createElement('tr');
+                    var tdVacio = crearElemento('td', 'oirs-table-empty', 'No existen usuarios OIRS registrados.');
+                    tdVacio.colSpan = 6;
+                    trVacio.appendChild(tdVacio);
+                    tbody.appendChild(trVacio);
+                    return;
+                }
+
+                lista.forEach(function (u) {
+                    var tr = document.createElement('tr');
+
+                    var tdLogin = crearElemento('td', '');
+                    tdLogin.setAttribute('data-label', 'Usuario');
+                    tdLogin.appendChild(crearElemento('strong', '', u.user_login));
+                    tr.appendChild(tdLogin);
+
+                    var tdNombre = crearElemento('td', '', u.display_name);
+                    tdNombre.setAttribute('data-label', 'Nombre');
+                    tr.appendChild(tdNombre);
+
+                    var tdEmail = crearElemento('td', '', u.user_email);
+                    tdEmail.setAttribute('data-label', 'Correo');
+                    tr.appendChild(tdEmail);
+
+                    var tdRol = crearElemento('td', '');
+                    tdRol.setAttribute('data-label', 'Rol');
+                    tdRol.appendChild(crearElemento('span', 'oirs-scope-pill', u.rol_etiqueta));
+                    tr.appendChild(tdRol);
+
+                    var tdCesfam = crearElemento('td', '', u.nombre_cesfam);
+                    tdCesfam.setAttribute('data-label', 'Establecimiento');
+                    tr.appendChild(tdCesfam);
+
+                    var tdAcciones = crearElemento('td', '');
+                    tdAcciones.setAttribute('data-label', 'Acciones');
+                    var grupo = crearElemento('div', 'oirs-btn-group-inline');
+
+                    var btnEditar = crearElemento('button', 'oirs-btn oirs-btn-secondary oirs-btn-sm', 'Editar');
+                    btnEditar.type = 'button';
+                    btnEditar.addEventListener('click', function () {
+                        cargarModoEdicion(u);
+                    });
+                    grupo.appendChild(btnEditar);
+
+                    var btnEliminar = crearElemento('button', 'oirs-btn oirs-btn-danger oirs-btn-sm', 'Eliminar');
+                    btnEliminar.type = 'button';
+                    if (u.es_usuario_actual) {
+                        btnEliminar.disabled = true;
+                        btnEliminar.title = 'No puede eliminar su propia cuenta activa.';
+                    } else {
+                        btnEliminar.addEventListener('click', function () {
+                            oirsConfirmModal({
+                                titulo: 'Eliminar usuario OIRS',
+                                mensaje: '¿Confirma que desea eliminar permanentemente la cuenta "' + textoSeguro(u.user_login) + '" (' + textoSeguro(u.display_name) + ')?',
+                                textoConfirmar: 'Sí, eliminar cuenta',
+                                textoCancelar: 'Cancelar',
+                                esPeligro: true
+                            }).then(function (confirmado) {
+                                if (!confirmado) {
+                                    return;
+                                }
+                                apiFetch('usuarios/' + encodeURIComponent(String(u.id)), {
+                                    method: 'DELETE',
+                                    useWpNonce: true
+                                }).then(function (resp) {
+                                    mostrarAlerta(alerta, 'success', (resp && resp.mensaje) || 'Usuario eliminado.');
+                                    if (inputId.value === String(u.id)) {
+                                        resetearFormularioUsuario();
+                                    }
+                                    cargarUsuarios();
+                                }).catch(function (error) {
+                                    mostrarAlerta(alerta, 'error', error.message);
+                                });
+                            });
+                        });
+                    }
+                    grupo.appendChild(btnEliminar);
+                    tdAcciones.appendChild(grupo);
+                    tr.appendChild(tdAcciones);
+
+                    tbody.appendChild(tr);
+                });
+            }).catch(function (error) {
+                limpiarNodo(tbody);
+                mostrarAlerta(alerta, 'error', error.message);
+            });
+        }
+
+        selectRol.addEventListener('change', actualizarDependenciaCesfam);
+
+        if (btnRefrescar) {
+            btnRefrescar.addEventListener('click', cargarUsuarios);
+        }
+
+        if (btnLimpiar) {
+            btnLimpiar.addEventListener('click', function () {
+                oirsConfirmModal({
+                    titulo: 'Limpiar formulario de usuario',
+                    mensaje: '¿Desea limpiar todos los campos del formulario de gestión de usuarios?',
+                    textoConfirmar: 'Sí, limpiar todo',
+                    textoCancelar: 'Cancelar',
+                    esPeligro: true
+                }).then(function (confirmado) {
+                    if (confirmado) {
+                        resetearFormularioUsuario();
+                    }
+                });
+            });
+        }
+
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            ocultarAlerta(alerta);
+            form.querySelectorAll('.is-invalid').forEach(function (el) {
+                el.classList.remove('is-invalid');
+            });
+
+            var esEdicion = inputId.value !== '';
+            var errores = [];
+
+            if (!esEdicion && inputLogin.value.trim().length < 3) {
+                inputLogin.classList.add('is-invalid');
+                errores.push('Ingrese un nombre de usuario de al menos 3 caracteres.');
+            }
+            if (!inputNombre.value.trim()) {
+                inputNombre.classList.add('is-invalid');
+                errores.push('Ingrese el nombre completo del funcionario.');
+            }
+            if (!inputEmail.value.trim() || inputEmail.value.indexOf('@') === -1) {
+                inputEmail.classList.add('is-invalid');
+                errores.push('Ingrese un correo electrónico válido.');
+            }
+            if (!esEdicion && inputPass.value.length < 8) {
+                inputPass.classList.add('is-invalid');
+                errores.push('La contraseña inicial debe tener al menos 8 caracteres.');
+            }
+            if (esEdicion && inputPass.value.length > 0 && inputPass.value.length < 8) {
+                inputPass.classList.add('is-invalid');
+                errores.push('La nueva contraseña debe tener al menos 8 caracteres.');
+            }
+            if (selectRol.value === 'oirs_encargado_cesfam' && !selectCesfam.value) {
+                selectCesfam.classList.add('is-invalid');
+                errores.push('Seleccione un establecimiento CESFAM para este rol.');
+            }
+
+            if (errores.length > 0) {
+                mostrarAlerta(alerta, 'error', errores.join(' '));
+                return;
+            }
+
+            oirsConfirmModal({
+                titulo: esEdicion ? 'Confirmar actualización de usuario' : 'Confirmar creación de usuario',
+                mensaje: esEdicion
+                    ? '¿Confirma guardar los cambios en la cuenta "' + inputLogin.value.trim() + '"?'
+                    : '¿Confirma crear la nueva cuenta OIRS "' + inputLogin.value.trim() + '"?',
+                textoConfirmar: esEdicion ? 'Sí, actualizar usuario' : 'Sí, crear usuario',
+                textoCancelar: 'Revisar datos'
+            }).then(function (confirmado) {
+                if (!confirmado) {
+                    return;
+                }
+
+                btnGuardar.disabled = true;
+                btnGuardar.textContent = 'Guardando...';
+
+                var payload = {
+                    display_name: inputNombre.value.trim(),
+                    user_email: inputEmail.value.trim(),
+                    rol: selectRol.value,
+                    oirs_id_cesfam: selectRol.value === 'oirs_encargado_cesfam' ? parseInt(selectCesfam.value, 10) : 0
+                };
+
+                if (!esEdicion) {
+                    payload.user_login = inputLogin.value.trim();
+                    payload.password = inputPass.value;
+                } else if (inputPass.value.length > 0) {
+                    payload.password = inputPass.value;
+                }
+
+                var ruta = esEdicion ? ('usuarios/' + encodeURIComponent(inputId.value)) : 'usuarios';
+                var metodo = esEdicion ? 'PUT' : 'POST';
+
+                apiFetch(ruta, {
+                    method: metodo,
+                    useWpNonce: true,
+                    body: payload
+                }).then(function (resp) {
+                    var mensajeOk = (resp && resp.mensaje) || 'Operación completada correctamente.';
+                    resetearFormularioUsuario();
+                    mostrarAlerta(alerta, 'success', mensajeOk);
+                    cargarUsuarios();
+                }).catch(function (error) {
+                    mostrarAlerta(alerta, 'error', error.message);
+                }).finally(function () {
+                    btnGuardar.disabled = false;
+                    btnGuardar.textContent = inputId.value ? 'Actualizar Usuario' : 'Crear Usuario';
+                });
+            });
+        });
+
+        actualizarDependenciaCesfam();
+        cargarUsuarios();
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         cargarCesfamsSiFaltan();
+        inicializarBotonesLogout();
+        inicializarLoginFrontend();
         inicializarFormularioRSC();
         inicializarEncuestaAnonima();
         inicializarBandejaAdmin();
         inicializarDashboardDepto();
+        inicializarGestionUsuarios();
     });
 })();

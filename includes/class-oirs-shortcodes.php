@@ -1,7 +1,7 @@
 <?php
 /**
- * Registro de shortcodes operativos, encolado de assets e instalación
- * idempotente de páginas demostrativas del módulo OIRS Digital.
+ * Registro de shortcodes operativos, encolado de assets con filemtime()
+ * e instalación idempotente de páginas del módulo OIRS Digital v2.0.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -16,9 +16,11 @@ class OIRS_Shortcodes {
         'oirs_encuesta_anonima',
         'oirs_bandeja_admin',
         'oirs_dashboard_depto',
+        'oirs_login',
+        'oirs_usuarios',
     );
 
-    /* Definición de páginas operativas que se crean automáticamente al activar el plugin. */
+    /* Definición de páginas operativas que se crean automáticamente al activar/actualizar el plugin. */
     private const PAGINAS_DEMO = array(
         'solicitud' => array(
             'slug'      => 'oirs-solicitud',
@@ -40,10 +42,20 @@ class OIRS_Shortcodes {
             'titulo'    => 'OIRS - Dashboard Departamental',
             'contenido' => '[oirs_dashboard_depto]',
         ),
+        'acceso'    => array(
+            'slug'      => 'oirs-acceso',
+            'titulo'    => 'OIRS - Acceso Funcionarios',
+            'contenido' => '[oirs_login]',
+        ),
+        'usuarios'  => array(
+            'slug'      => 'oirs-usuarios',
+            'titulo'    => 'OIRS - Gestión de Usuarios',
+            'contenido' => '[oirs_usuarios]',
+        ),
     );
 
     /**
-     * Registra los cuatro shortcodes operativos y el encolado de estilos y scripts.
+     * Registra los seis shortcodes operativos y el encolado de estilos y scripts.
      *
      * @return void
      */
@@ -52,6 +64,8 @@ class OIRS_Shortcodes {
         add_shortcode( 'oirs_encuesta_anonima', array( $this, 'render_encuesta_anonima' ) );
         add_shortcode( 'oirs_bandeja_admin', array( $this, 'render_bandeja_admin' ) );
         add_shortcode( 'oirs_dashboard_depto', array( $this, 'render_dashboard_depto' ) );
+        add_shortcode( 'oirs_login', array( $this, 'render_login' ) );
+        add_shortcode( 'oirs_usuarios', array( $this, 'render_usuarios' ) );
 
         add_action( 'wp_enqueue_scripts', array( $this, 'encolar_assets' ) );
         add_filter( 'body_class', array( $this, 'agregar_body_class' ) );
@@ -86,7 +100,7 @@ class OIRS_Shortcodes {
     }
 
     /**
-     * Crea de forma idempotente las 4 páginas publicadas de WordPress si no existen por slug.
+     * Crea de forma idempotente las páginas publicadas de WordPress si no existen por slug.
      *
      * @return void
      */
@@ -110,31 +124,37 @@ class OIRS_Shortcodes {
     }
 
     /**
-     * Encola los assets locales e inyecta el objeto de configuración OIRS_CONFIG.
+     * Encola los assets locales usando filemtime() e inyecta el objeto OIRS_CONFIG.
      *
      * @return void
      */
     public function encolar_assets(): void {
+        $css_path = OIRS_PLUGIN_DIR . 'assets/css/oirs-styles.css';
+        $js_path  = OIRS_PLUGIN_DIR . 'assets/js/oirs-app.js';
+        $css_ver  = is_file( $css_path ) ? (string) filemtime( $css_path ) : OIRS_DIGITAL_VERSION;
+        $js_ver   = is_file( $js_path ) ? (string) filemtime( $js_path ) : OIRS_DIGITAL_VERSION;
+
         wp_enqueue_style(
             'oirs-styles',
             OIRS_PLUGIN_URL . 'assets/css/oirs-styles.css',
             array(),
-            OIRS_DIGITAL_VERSION
+            $css_ver
         );
 
         wp_enqueue_script(
             'oirs-app',
             OIRS_PLUGIN_URL . 'assets/js/oirs-app.js',
             array(),
-            OIRS_DIGITAL_VERSION,
+            $js_ver,
             true
         );
 
         $is_logged_in      = is_user_logged_in();
-        $can_manage_cesfam = current_user_can( 'oirs_gestionar_folios_cesfam' ) || current_user_can( 'manage_options' );
-        $can_view_all      = current_user_can( 'oirs_ver_todos_folios' ) || current_user_can( 'manage_options' );
-        $can_view_metrics  = current_user_can( 'oirs_ver_metricas_globales' ) || current_user_can( 'manage_options' );
-        $user_cesfam_id    = $is_logged_in ? absint( get_user_meta( get_current_user_id(), 'id_cesfam', true ) ) : 0;
+        $is_admin          = current_user_can( 'manage_options' );
+        $can_manage_cesfam = current_user_can( 'oirs_gestionar_folios_cesfam' ) || $is_admin;
+        $can_view_all      = current_user_can( 'oirs_ver_todos_folios' ) || $is_admin;
+        $can_view_metrics  = current_user_can( 'oirs_ver_metricas_globales' ) || $is_admin;
+        $user_cesfam_id    = $is_logged_in ? OIRS_Database::obtener_id_cesfam_usuario( get_current_user_id() ) : 0;
 
         wp_localize_script(
             'oirs-app',
@@ -144,10 +164,12 @@ class OIRS_Shortcodes {
                 'publicNonce'     => wp_create_nonce( 'oirs_public_form' ),
                 'wpRestNonce'     => wp_create_nonce( 'wp_rest' ),
                 'isLoggedIn'      => $is_logged_in,
+                'isAdmin'         => $is_admin,
                 'canManageCesfam' => $can_manage_cesfam,
                 'canViewAll'      => $can_view_all,
                 'canViewMetrics'  => $can_view_metrics,
                 'userCesfamId'    => $user_cesfam_id,
+                'currentUserId'   => $is_logged_in ? get_current_user_id() : 0,
                 'urls'            => $this->obtener_urls_paginas(),
             )
         );
@@ -166,6 +188,7 @@ class OIRS_Shortcodes {
         <div class="oirs-app" data-oirs-view="formulario-rsc">
             <?php echo $this->render_encabezado_institucional(); ?>
             <?php echo $this->render_barra_navegacion( 'solicitud' ); ?>
+            <?php echo $this->render_barra_sesion_interna(); ?>
 
             <section class="oirs-card">
                 <div class="oirs-card-header">
@@ -280,6 +303,7 @@ class OIRS_Shortcodes {
         <div class="oirs-app" data-oirs-view="encuesta-anonima">
             <?php echo $this->render_encabezado_institucional(); ?>
             <?php echo $this->render_barra_navegacion( 'encuesta' ); ?>
+            <?php echo $this->render_barra_sesion_interna(); ?>
 
             <section class="oirs-card">
                 <div class="oirs-card-header">
@@ -387,26 +411,24 @@ class OIRS_Shortcodes {
             );
         }
 
-        $usuario           = wp_get_current_user();
         $can_view_all      = current_user_can( 'oirs_ver_todos_folios' ) || current_user_can( 'manage_options' );
         $can_manage_cesfam = current_user_can( 'oirs_gestionar_folios_cesfam' ) || current_user_can( 'manage_options' );
         $etiqueta_alcance  = $this->obtener_etiqueta_alcance_usuario( $can_view_all );
         $cesfams           = $can_view_all ? $this->obtener_cesfams_bd() : array();
-        $logout_url        = wp_logout_url( get_permalink() );
 
         ob_start();
         ?>
         <div class="oirs-app" data-oirs-view="bandeja-admin">
             <?php echo $this->render_encabezado_institucional(); ?>
             <?php echo $this->render_barra_navegacion( 'bandeja' ); ?>
+            <?php echo $this->render_barra_sesion_interna(); ?>
 
             <section class="oirs-card">
                 <div class="oirs-profile-bar">
                     <div class="oirs-profile-info">
                         <h2 class="oirs-title">Bandeja de Gestión OIRS</h2>
                         <p class="oirs-subtitle">
-                            Bienvenido/a, <strong><?php echo esc_html( $usuario->display_name ); ?></strong>
-                            · <span class="oirs-scope-pill"><?php echo esc_html( $etiqueta_alcance ); ?></span>
+                            Ámbito operativo: <span class="oirs-scope-pill"><?php echo esc_html( $etiqueta_alcance ); ?></span>
                         </p>
                     </div>
                     <div class="oirs-profile-actions">
@@ -414,7 +436,6 @@ class OIRS_Shortcodes {
                             <span>Atención Prioritaria (SLA &ge; 12d):</span>
                             <strong id="oirs-contador-prioritarios">0</strong>
                         </div>
-                        <a href="<?php echo esc_url( $logout_url ); ?>" class="oirs-btn oirs-btn-outline">Cerrar sesión</a>
                     </div>
                 </div>
 
@@ -517,6 +538,7 @@ class OIRS_Shortcodes {
                                         <textarea id="oirs-respuesta-texto" name="respuesta_certificada" rows="4" placeholder="Ingrese la respuesta oficial o resolución certificada..."></textarea>
                                     </div>
                                     <div class="oirs-actions">
+                                        <button type="button" id="oirs-btn-limpiar-estado" class="oirs-btn oirs-btn-secondary">Limpiar todo</button>
                                         <button type="submit" id="oirs-btn-guardar-estado" class="oirs-btn oirs-btn-primary">Actualizar Folio y Guardar Log</button>
                                     </div>
                                 </form>
@@ -558,26 +580,21 @@ class OIRS_Shortcodes {
             );
         }
 
-        $usuario    = wp_get_current_user();
-        $logout_url = wp_logout_url( get_permalink() );
-
         ob_start();
         ?>
         <div class="oirs-app" data-oirs-view="dashboard-depto">
             <?php echo $this->render_encabezado_institucional(); ?>
             <?php echo $this->render_barra_navegacion( 'dashboard' ); ?>
+            <?php echo $this->render_barra_sesion_interna(); ?>
 
             <section class="oirs-card">
                 <div class="oirs-profile-bar">
                     <div class="oirs-profile-info">
                         <h2 class="oirs-title">Dashboard Departamental de Salud</h2>
-                        <p class="oirs-subtitle">
-                            Consolidado comunal OIRS · Sesión activa: <strong><?php echo esc_html( $usuario->display_name ); ?></strong>
-                        </p>
+                        <p class="oirs-subtitle">Consolidado comunal de solicitudes OIRS, cumplimiento SLA Ley 20.584 y satisfacción usuaria.</p>
                     </div>
                     <div class="oirs-profile-actions">
                         <button type="button" id="oirs-dash-refrescar" class="oirs-btn oirs-btn-secondary">Actualizar métricas</button>
-                        <a href="<?php echo esc_url( $logout_url ); ?>" class="oirs-btn oirs-btn-outline">Cerrar sesión</a>
                     </div>
                 </div>
 
@@ -639,6 +656,198 @@ class OIRS_Shortcodes {
     }
 
     /**
+     * Renderiza el shortcode [oirs_login] para acceso exclusivo de funcionarios en frontend.
+     *
+     * @return string HTML seguro del formulario de inicio de sesión o panel de sesión activa.
+     */
+    public function render_login(): string {
+        $urls = $this->obtener_urls_paginas();
+
+        ob_start();
+        ?>
+        <div class="oirs-app" data-oirs-view="acceso-funcionarios">
+            <?php echo $this->render_encabezado_institucional(); ?>
+            <?php echo $this->render_barra_navegacion( 'acceso' ); ?>
+
+            <?php if ( is_user_logged_in() ) : ?>
+                <?php echo $this->render_barra_sesion_interna(); ?>
+                <section class="oirs-card oirs-restricted-card">
+                    <h2 class="oirs-title">Sesión de Funcionario Activa</h2>
+                    <p class="oirs-subtitle">Ya ha iniciado sesión en el portal interno OIRS. Seleccione el módulo operativo al que desea acceder:</p>
+                    <div class="oirs-actions oirs-actions-center">
+                        <?php if ( current_user_can( 'oirs_gestionar_folios_cesfam' ) || current_user_can( 'oirs_ver_todos_folios' ) || current_user_can( 'manage_options' ) ) : ?>
+                            <a href="<?php echo esc_url( $urls['bandeja'] ); ?>" class="oirs-btn oirs-btn-primary">Ir a Bandeja de Gestión</a>
+                        <?php endif; ?>
+                        <?php if ( current_user_can( 'oirs_ver_metricas_globales' ) || current_user_can( 'manage_options' ) ) : ?>
+                            <a href="<?php echo esc_url( $urls['dashboard'] ); ?>" class="oirs-btn oirs-btn-secondary">Ir a Dashboard Departamental</a>
+                        <?php endif; ?>
+                        <?php if ( current_user_can( 'manage_options' ) ) : ?>
+                            <a href="<?php echo esc_url( $urls['usuarios'] ); ?>" class="oirs-btn oirs-btn-secondary">Gestión de Usuarios</a>
+                        <?php endif; ?>
+                    </div>
+                </section>
+            <?php else : ?>
+                <section class="oirs-card oirs-login-card">
+                    <div class="oirs-card-header">
+                        <h2 class="oirs-title">Acceso Funcionarios OIRS</h2>
+                        <p class="oirs-subtitle">Ingrese con su cuenta institucional asignada por el Departamento de Salud Municipal.</p>
+                    </div>
+
+                    <form id="oirs-form-login" class="oirs-form" novalidate>
+                        <div class="oirs-field">
+                            <label for="oirs-login-usuario">Usuario o Correo Electrónico <span class="oirs-required">*</span></label>
+                            <input type="text" id="oirs-login-usuario" name="usuario" required autocomplete="username" placeholder="Ej. oirs_cesfam1 o funcionario@saludplc.local" />
+                        </div>
+
+                        <div class="oirs-field">
+                            <label for="oirs-login-password">Contraseña <span class="oirs-required">*</span></label>
+                            <input type="password" id="oirs-login-password" name="password" required autocomplete="current-password" placeholder="Ingrese su contraseña" />
+                        </div>
+
+                        <label class="oirs-checkbox-option">
+                            <input type="checkbox" id="oirs-login-recordar" name="recordar" value="1" />
+                            <span>Mantener sesión iniciada en este equipo</span>
+                        </label>
+
+                        <div id="oirs-login-alert" class="oirs-alert oirs-hidden" role="alert" aria-live="polite"></div>
+
+                        <div class="oirs-actions">
+                            <button type="submit" id="oirs-login-enviar" class="oirs-btn oirs-btn-primary">Iniciar Sesión</button>
+                        </div>
+                    </form>
+                </section>
+            <?php endif; ?>
+        </div>
+        <?php
+
+        return (string) ob_get_clean();
+    }
+
+    /**
+     * Renderiza el shortcode [oirs_usuarios] exclusivo para administradores.
+     *
+     * @return string HTML seguro del módulo de gestión de usuarios por CESFAM.
+     */
+    public function render_usuarios(): string {
+        if ( ! is_user_logged_in() || ! current_user_can( 'manage_options' ) ) {
+            return $this->render_acceso_restringido(
+                'usuarios',
+                'Acceso Restringido — Gestión de Usuarios',
+                'La administración de cuentas y asignación de establecimientos CESFAM es exclusiva del rol Administrador.'
+            );
+        }
+
+        $cesfams = $this->obtener_cesfams_bd();
+
+        ob_start();
+        ?>
+        <div class="oirs-app" data-oirs-view="gestion-usuarios">
+            <?php echo $this->render_encabezado_institucional(); ?>
+            <?php echo $this->render_barra_navegacion( 'usuarios' ); ?>
+            <?php echo $this->render_barra_sesion_interna(); ?>
+
+            <section class="oirs-card oirs-users-section">
+                <div class="oirs-card-header">
+                    <h2 id="oirs-usr-form-titulo" class="oirs-title">Gestión de Usuarios por CESFAM</h2>
+                    <p class="oirs-subtitle">Cree, actualice o elimine cuentas de encargados OIRS asignándolas a los establecimientos activos de la red comunal.</p>
+                </div>
+
+                <form id="oirs-form-usuario" class="oirs-form" novalidate>
+                    <input type="hidden" id="oirs-usr-id" value="" />
+
+                    <div class="oirs-grid-2">
+                        <div class="oirs-field">
+                            <label for="oirs-usr-login">Nombre de Usuario <span class="oirs-required">*</span></label>
+                            <input type="text" id="oirs-usr-login" name="user_login" maxlength="60" required placeholder="Ej. oirs_conunhueno" autocomplete="off" />
+                            <small id="oirs-usr-login-help" class="oirs-help">Mínimo 3 caracteres sin espacios. No editable tras la creación.</small>
+                        </div>
+
+                        <div class="oirs-field">
+                            <label for="oirs-usr-nombre">Nombre Completo <span class="oirs-required">*</span></label>
+                            <input type="text" id="oirs-usr-nombre" name="display_name" maxlength="120" required placeholder="Ej. Encargado OIRS CESFAM Conunhueno" />
+                        </div>
+
+                        <div class="oirs-field">
+                            <label for="oirs-usr-email">Correo Electrónico <span class="oirs-required">*</span></label>
+                            <input type="email" id="oirs-usr-email" name="user_email" maxlength="120" required placeholder="Ej. oirs.conunhueno@saludplc.local" />
+                        </div>
+
+                        <div class="oirs-field">
+                            <label for="oirs-usr-password">Contraseña <span id="oirs-usr-pass-req" class="oirs-required">*</span></label>
+                            <input type="password" id="oirs-usr-password" name="password" minlength="8" autocomplete="new-password" placeholder="Mínimo 8 caracteres" />
+                            <small id="oirs-usr-pass-help" class="oirs-help">Se almacena mediante hashing seguro nativo de WordPress.</small>
+                        </div>
+
+                        <div class="oirs-field">
+                            <label for="oirs-usr-rol">Rol del Sistema <span class="oirs-required">*</span></label>
+                            <select id="oirs-usr-rol" name="rol" required>
+                                <option value="oirs_encargado_cesfam">Encargado OIRS CESFAM</option>
+                                <option value="oirs_encargado_depto">Encargado OIRS Depto. Salud</option>
+                                <option value="administrator">Administrador</option>
+                            </select>
+                        </div>
+
+                        <div class="oirs-field">
+                            <label for="oirs-usr-cesfam">Establecimiento Asignado (CESFAM) <span id="oirs-usr-cesfam-req" class="oirs-required">*</span></label>
+                            <select id="oirs-usr-cesfam" name="oirs_id_cesfam">
+                                <option value="">Seleccione un establecimiento...</option>
+                                <?php foreach ( $cesfams as $cesfam ) : ?>
+                                    <option value="<?php echo esc_attr( (string) $cesfam['id_cesfam'] ); ?>">
+                                        <?php echo esc_html( $cesfam['nombre'] ); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <small class="oirs-help">Obligatorio para Encargados OIRS CESFAM.</small>
+                        </div>
+                    </div>
+
+                    <div id="oirs-usr-alert" class="oirs-alert oirs-hidden" role="alert" aria-live="polite"></div>
+
+                    <div class="oirs-actions">
+                        <button type="button" id="oirs-usr-limpiar" class="oirs-btn oirs-btn-secondary">Limpiar todo</button>
+                        <button type="submit" id="oirs-usr-guardar" class="oirs-btn oirs-btn-primary">Crear Usuario</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="oirs-card oirs-users-table-card">
+                <div class="oirs-profile-bar">
+                    <div class="oirs-profile-info">
+                        <h3 class="oirs-section-title">Cuentas OIRS Registradas</h3>
+                        <p class="oirs-subtitle">Listado de usuarios habilitados y su establecimiento asignado en la plataforma.</p>
+                    </div>
+                    <div class="oirs-profile-actions">
+                        <button type="button" id="oirs-usr-refrescar" class="oirs-btn oirs-btn-secondary">Actualizar listado</button>
+                    </div>
+                </div>
+
+                <div class="oirs-table-wrap">
+                    <table id="oirs-tabla-usuarios" class="oirs-table">
+                        <thead>
+                            <tr>
+                                <th>Usuario</th>
+                                <th>Nombre</th>
+                                <th>Correo</th>
+                                <th>Rol</th>
+                                <th>Establecimiento</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="oirs-usuarios-tbody">
+                            <tr>
+                                <td colspan="6" class="oirs-table-empty">Cargando usuarios...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+        <?php
+
+        return (string) ob_get_clean();
+    }
+
+    /**
      * Renderiza el encabezado institucional verde estándar en todas las vistas.
      *
      * @return string
@@ -661,22 +870,56 @@ class OIRS_Shortcodes {
     }
 
     /**
+     * Renderiza la barra interna de sesión activa con rol, establecimiento y cierre vía AJAX.
+     *
+     * @return string
+     */
+    private function render_barra_sesion_interna(): string {
+        if ( ! is_user_logged_in() ) {
+            return '';
+        }
+
+        $usuario       = wp_get_current_user();
+        $can_view_all  = current_user_can( 'oirs_ver_todos_folios' ) || current_user_can( 'manage_options' );
+        $etiqueta_rol  = $this->obtener_etiqueta_rol_usuario( $usuario );
+        $establecimiento = $this->obtener_etiqueta_alcance_usuario( $can_view_all );
+
+        ob_start();
+        ?>
+        <div class="oirs-session-bar" role="region" aria-label="Sesión activa de funcionario">
+            <div class="oirs-session-meta">
+                <span><strong>Usuario:</strong> <?php echo esc_html( $usuario->display_name ); ?> (<?php echo esc_html( $usuario->user_login ); ?>)</span>
+                <span class="oirs-session-sep" aria-hidden="true">·</span>
+                <span><strong>Rol:</strong> <?php echo esc_html( $etiqueta_rol ); ?></span>
+                <span class="oirs-session-sep" aria-hidden="true">·</span>
+                <span class="oirs-scope-pill"><?php echo esc_html( $establecimiento ); ?></span>
+            </div>
+            <button type="button" class="oirs-btn oirs-btn-outline oirs-btn-sm" data-oirs-logout="1">Cerrar sesión</button>
+        </div>
+        <?php
+
+        return (string) ob_get_clean();
+    }
+
+    /**
      * Renderiza la barra de navegación superior compacta respetando los permisos del usuario.
      *
-     * @param string $vista_activa Clave de la vista actual (solicitud|encuesta|bandeja|dashboard).
+     * @param string $vista_activa Clave de la vista actual.
      * @return string
      */
     private function render_barra_navegacion( string $vista_activa ): string {
         $urls           = $this->obtener_urls_paginas();
-        $puede_bandeja  = is_user_logged_in() && (
+        $esta_logueado  = is_user_logged_in();
+        $puede_bandeja  = $esta_logueado && (
             current_user_can( 'oirs_gestionar_folios_cesfam' ) ||
             current_user_can( 'oirs_ver_todos_folios' ) ||
             current_user_can( 'manage_options' )
         );
-        $puede_metricas = is_user_logged_in() && (
+        $puede_metricas = $esta_logueado && (
             current_user_can( 'oirs_ver_metricas_globales' ) ||
             current_user_can( 'manage_options' )
         );
+        $es_admin       = $esta_logueado && current_user_can( 'manage_options' );
 
         $enlaces = array(
             'solicitud' => array(
@@ -703,13 +946,27 @@ class OIRS_Shortcodes {
             );
         }
 
+        if ( $es_admin ) {
+            $enlaces['usuarios'] = array(
+                'label' => 'Gestión de Usuarios',
+                'url'   => $urls['usuarios'],
+            );
+        }
+
+        if ( ! $esta_logueado ) {
+            $enlaces['acceso'] = array(
+                'label' => 'Acceso Funcionarios',
+                'url'   => $urls['acceso'],
+            );
+        }
+
         ob_start();
         ?>
         <nav class="oirs-nav" aria-label="Navegación del módulo OIRS">
             <?php foreach ( $enlaces as $clave => $item ) : ?>
                 <a
                     href="<?php echo esc_url( $item['url'] ); ?>"
-                    class="oirs-nav-link<?php echo ( $clave === $vista_activa ) ? ' is-active' : ''; ?>"
+                    class="oirs-nav-link<?php echo ( $clave === $vista_activa ) ? ' is-active' : ''; ?><?php echo ( 'acceso' === $clave ) ? ' oirs-nav-right' : ''; ?>"
                 >
                     <?php echo esc_html( $item['label'] ); ?>
                 </a>
@@ -721,7 +978,7 @@ class OIRS_Shortcodes {
     }
 
     /**
-     * Renderiza la tarjeta de acceso restringido con botón de inicio de sesión.
+     * Renderiza la tarjeta de acceso restringido dirigiendo al login propio en frontend.
      *
      * @param string $vista_activa Clave de vista actual.
      * @param string $titulo       Título informativo.
@@ -729,23 +986,23 @@ class OIRS_Shortcodes {
      * @return string
      */
     private function render_acceso_restringido( string $vista_activa, string $titulo, string $mensaje ): string {
-        $login_url  = wp_login_url( get_permalink() );
-        $logout_url = wp_logout_url( get_permalink() );
+        $urls = $this->obtener_urls_paginas();
 
         ob_start();
         ?>
         <div class="oirs-app" data-oirs-view="acceso-restringido">
             <?php echo $this->render_encabezado_institucional(); ?>
             <?php echo $this->render_barra_navegacion( $vista_activa ); ?>
+            <?php echo $this->render_barra_sesion_interna(); ?>
 
             <section class="oirs-card oirs-restricted-card">
                 <h2 class="oirs-title"><?php echo esc_html( $titulo ); ?></h2>
                 <p class="oirs-subtitle"><?php echo esc_html( $mensaje ); ?></p>
                 <div class="oirs-actions oirs-actions-center">
                     <?php if ( ! is_user_logged_in() ) : ?>
-                        <a href="<?php echo esc_url( $login_url ); ?>" class="oirs-btn oirs-btn-primary">Iniciar sesión en WordPress</a>
+                        <a href="<?php echo esc_url( $urls['acceso'] ); ?>" class="oirs-btn oirs-btn-primary">Ir a Acceso Funcionarios</a>
                     <?php else : ?>
-                        <a href="<?php echo esc_url( $logout_url ); ?>" class="oirs-btn oirs-btn-secondary">Cambiar de usuario (Cerrar sesión)</a>
+                        <button type="button" class="oirs-btn oirs-btn-secondary" data-oirs-logout="1">Cambiar de usuario (Cerrar sesión)</button>
                     <?php endif; ?>
                 </div>
             </section>
@@ -756,7 +1013,7 @@ class OIRS_Shortcodes {
     }
 
     /**
-     * Resuelve las URLs permanentes de las cuatro páginas operativas del plugin.
+     * Resuelve las URLs permanentes de las seis páginas operativas del plugin.
      *
      * @return array<string, string>
      */
@@ -800,6 +1057,29 @@ class OIRS_Shortcodes {
     }
 
     /**
+     * Devuelve el nombre legible en español del rol principal del usuario autenticado.
+     *
+     * @param WP_User $usuario Usuario actual.
+     * @return string
+     */
+    private function obtener_etiqueta_rol_usuario( WP_User $usuario ): string {
+        $roles = (array) $usuario->roles;
+        $mapa  = array(
+            'administrator'         => 'Administrador',
+            'oirs_encargado_depto'  => 'Encargado OIRS Depto. Salud',
+            'oirs_encargado_cesfam' => 'Encargado OIRS CESFAM',
+        );
+
+        foreach ( $roles as $rol ) {
+            if ( isset( $mapa[ $rol ] ) ) {
+                return $mapa[ $rol ];
+            }
+        }
+
+        return 'Funcionario';
+    }
+
+    /**
      * Devuelve el nombre del CESFAM asignado al usuario o su etiqueta de supervisión global.
      *
      * @param bool $can_view_all Indica si posee visibilidad global.
@@ -812,7 +1092,7 @@ class OIRS_Shortcodes {
 
         global $wpdb;
 
-        $id_cesfam = absint( get_user_meta( get_current_user_id(), 'id_cesfam', true ) );
+        $id_cesfam = OIRS_Database::obtener_id_cesfam_usuario( get_current_user_id() );
         if ( $id_cesfam <= 0 ) {
             return 'Establecimiento no asignado';
         }

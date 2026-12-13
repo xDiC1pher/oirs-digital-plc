@@ -98,6 +98,62 @@ class OIRS_REST_Controller {
                 'permission_callback' => array( $this, 'permiso_ver_metricas' ),
             )
         );
+
+        /* Autenticación en frontend sin exponer wp-login.php (v2.0). */
+        register_rest_route(
+            self::NAMESPACE,
+            '/auth/login',
+            array(
+                'methods'             => WP_REST_Server::CREATABLE,
+                'callback'            => array( $this, 'iniciar_sesion_frontend' ),
+                'permission_callback' => array( $this, 'verificar_nonce_publico' ),
+            )
+        );
+
+        register_rest_route(
+            self::NAMESPACE,
+            '/auth/logout',
+            array(
+                'methods'             => WP_REST_Server::CREATABLE,
+                'callback'            => array( $this, 'cerrar_sesion_frontend' ),
+                'permission_callback' => array( $this, 'permiso_usuario_autenticado' ),
+            )
+        );
+
+        /* Gestión de usuarios OIRS por CESFAM exclusiva para administradores (v2.0). */
+        register_rest_route(
+            self::NAMESPACE,
+            '/usuarios',
+            array(
+                array(
+                    'methods'             => WP_REST_Server::READABLE,
+                    'callback'            => array( $this, 'listar_usuarios' ),
+                    'permission_callback' => array( $this, 'permiso_admin_usuarios' ),
+                ),
+                array(
+                    'methods'             => WP_REST_Server::CREATABLE,
+                    'callback'            => array( $this, 'crear_usuario' ),
+                    'permission_callback' => array( $this, 'permiso_admin_usuarios' ),
+                ),
+            )
+        );
+
+        register_rest_route(
+            self::NAMESPACE,
+            '/usuarios/(?P<id>\d+)',
+            array(
+                array(
+                    'methods'             => array( 'PUT', 'POST' ),
+                    'callback'            => array( $this, 'actualizar_usuario' ),
+                    'permission_callback' => array( $this, 'permiso_admin_usuarios' ),
+                ),
+                array(
+                    'methods'             => WP_REST_Server::DELETABLE,
+                    'callback'            => array( $this, 'eliminar_usuario' ),
+                    'permission_callback' => array( $this, 'permiso_admin_usuarios' ),
+                ),
+            )
+        );
     }
 
     /**
@@ -204,7 +260,48 @@ class OIRS_REST_Controller {
     }
 
     /**
-     * Endpoint GET /oirs/v1/cesfam.
+     * Valida que exista una sesión autenticada para cierre de sesión en frontend.
+     *
+     * @return bool|WP_Error
+     */
+    public function permiso_usuario_autenticado() {
+        if ( ! is_user_logged_in() ) {
+            return new WP_Error(
+                'rest_not_logged_in',
+                'No existe una sesión activa.',
+                array( 'status' => 401 )
+            );
+        }
+
+        return true;
+    }
+
+    /**
+     * Valida permisos exclusivos de administrador para la gestión de usuarios OIRS.
+     *
+     * @return bool|WP_Error
+     */
+    public function permiso_admin_usuarios() {
+        if ( ! is_user_logged_in() ) {
+            return new WP_Error(
+                'rest_not_logged_in',
+                'Debe iniciar sesión como administrador para gestionar usuarios.',
+                array( 'status' => 401 )
+            );
+        }
+
+        if ( ! current_user_can( 'manage_options' ) ) {
+            return new WP_Error(
+                'rest_forbidden',
+                'Acceso restringido exclusivamente a administradores del sistema.',
+                array( 'status' => 403 )
+            );
+        }
+
+        return true;
+}
+    /**
+     * Obtiene el catálogo de establecimientos CESFAM.
      *
      * @return WP_REST_Response
      */
@@ -981,6 +1078,462 @@ class OIRS_REST_Controller {
     }
 
     /**
+     * Endpoint POST /oirs/v1/auth/login (autenticación nativa wp_signon sin wp-login.php).
+     *
+     * @param WP_REST_Request $request Credenciales de acceso de funcionario.
+     * @return WP_REST_Response|WP_Error
+     */
+    public function iniciar_sesion_frontend( WP_REST_Request $request ) {
+        $identificador = sanitize_text_field( wp_strip_all_tags( (string) $request->get_param( 'usuario' ) ) );
+        $password_raw  = $request->get_param( 'password' );
+        $password      = is_string( $password_raw ) ? $password_raw : '';
+        $recordar      = ( 1 === $this->normalizar_booleano_binario( $request->get_param( 'recordar' ) ) );
+
+        if ( '' === trim( $identificador ) || '' === $password ) {
+            return new WP_Error(
+                'oirs_auth_empty',
+                'Debe ingresar su usuario o correo electrónico y contraseña.',
+                array( 'status' => 400 )
+            );
+        }
+
+        $user_login = trim( $identificador );
+        if ( is_email( $user_login ) ) {
+            $usuario_por_correo = get_user_by( 'email', $user_login );
+            if ( $usuario_por_correo instanceof WP_User ) {
+                $user_login = $usuario_por_correo->user_login;
+            }
+        }
+
+        $resultado = wp_signon(
+            array(
+                'user_login'    => $user_login,
+                'user_password' => $password,
+                'remember'      => $recordar,
+            ),
+            is_ssl()
+        );
+
+        if ( is_wp_error( $resultado ) ) {
+            return new WP_Error(
+                'oirs_auth_invalid',
+                'Credenciales inválidas. Verifique su usuario/correo y contraseña.',
+                array( 'status' => 401 )
+            );
+        }
+
+        wp_set_current_user( (int) $resultado->ID );
+
+        $tiene_acceso_oirs = user_can( $resultado, 'manage_options' ) ||
+            user_can( $resultado, 'oirs_gestionar_folios_cesfam' ) ||
+            user_can( $resultado, 'oirs_ver_todos_folios' ) ||
+            user_can( $resultado, 'oirs_ver_metricas_globales' );
+
+        if ( ! $tiene_acceso_oirs ) {
+            wp_logout();
+            return new WP_Error(
+                'oirs_auth_forbidden',
+                'Su cuenta no cuenta con permisos habilitados para el portal interno OIRS.',
+                array( 'status' => 403 )
+            );
+        }
+
+        $slug_destino = (
+            user_can( $resultado, 'oirs_ver_metricas_globales' ) &&
+            ! user_can( $resultado, 'oirs_gestionar_folios_cesfam' ) &&
+            ! user_can( $resultado, 'manage_options' )
+        ) ? 'oirs-dashboard' : 'oirs-bandeja';
+
+        $pagina_destino = get_page_by_path( $slug_destino, OBJECT, 'page' );
+        $redirect_url   = ( null !== $pagina_destino )
+            ? (string) get_permalink( $pagina_destino )
+            : home_url( '/' . $slug_destino . '/' );
+
+        return new WP_REST_Response(
+            array(
+                'mensaje'      => esc_html( 'Inicio de sesión exitoso. Redirigiendo...' ),
+                'redirect_url' => esc_url_raw( $redirect_url ),
+                'usuario'      => array(
+                    'id'           => (int) $resultado->ID,
+                    'display_name' => esc_html( (string) $resultado->display_name ),
+                ),
+            ),
+            200
+        );
+    }
+
+    /**
+     * Endpoint POST /oirs/v1/auth/logout (cierre de sesión nativo wp_logout).
+     *
+     * @return WP_REST_Response
+     */
+    public function cerrar_sesion_frontend(): WP_REST_Response {
+        wp_logout();
+
+        $pagina_acceso = get_page_by_path( 'oirs-acceso', OBJECT, 'page' );
+        $redirect_url  = ( null !== $pagina_acceso )
+            ? (string) get_permalink( $pagina_acceso )
+            : home_url( '/oirs-acceso/' );
+
+        return new WP_REST_Response(
+            array(
+                'mensaje'      => esc_html( 'Sesión cerrada correctamente.' ),
+                'redirect_url' => esc_url_raw( $redirect_url ),
+            ),
+            200
+        );
+    }
+
+    /**
+     * Endpoint GET /oirs/v1/usuarios (listado de cuentas OIRS y catálogo CESFAM).
+     *
+     * @return WP_REST_Response
+     */
+    public function listar_usuarios(): WP_REST_Response {
+        $mapa_cesfam = $this->obtener_mapa_cesfam();
+        $roles_oirs  = array( 'oirs_encargado_cesfam', 'oirs_encargado_depto', 'administrator' );
+        $usuarios_wp = get_users(
+            array(
+                'role__in' => $roles_oirs,
+                'orderby'  => 'ID',
+                'order'    => 'ASC',
+            )
+        );
+
+        $lista = array();
+        if ( is_array( $usuarios_wp ) ) {
+            foreach ( $usuarios_wp as $usuario ) {
+                if ( $usuario instanceof WP_User ) {
+                    $lista[] = $this->formatear_usuario_salida( $usuario, $mapa_cesfam );
+                }
+            }
+        }
+
+        $catalogo_cesfam = array();
+        foreach ( $mapa_cesfam as $id_c => $nombre_c ) {
+            $catalogo_cesfam[] = array(
+                'id_cesfam' => (int) $id_c,
+                'nombre'    => esc_html( $nombre_c ),
+            );
+        }
+
+        return new WP_REST_Response(
+            array(
+                'usuarios' => $lista,
+                'cesfam'   => $catalogo_cesfam,
+                'total'    => count( $lista ),
+            ),
+            200
+        );
+    }
+
+    /**
+     * Endpoint POST /oirs/v1/usuarios (creación con hashing nativo WP y asignación CESFAM).
+     *
+     * @param WP_REST_Request $request Datos del nuevo usuario OIRS.
+     * @return WP_REST_Response|WP_Error
+     */
+    public function crear_usuario( WP_REST_Request $request ) {
+        $login_raw    = wp_strip_all_tags( (string) $request->get_param( 'user_login' ) );
+        $user_login   = sanitize_user( trim( $login_raw ), true );
+        $display_name = trim( sanitize_text_field( wp_strip_all_tags( (string) $request->get_param( 'display_name' ) ) ) );
+        $email_raw    = trim( sanitize_text_field( wp_strip_all_tags( (string) $request->get_param( 'user_email' ) ) ) );
+        $password_raw = $request->get_param( 'password' );
+        $password     = is_string( $password_raw ) ? $password_raw : '';
+        $rol          = sanitize_text_field( wp_strip_all_tags( (string) $request->get_param( 'rol' ) ) );
+        $id_cesfam    = absint( $request->get_param( 'oirs_id_cesfam' ) );
+
+        $roles_permitidos = array( 'oirs_encargado_cesfam', 'oirs_encargado_depto', 'administrator' );
+
+        if ( '' === $user_login || strlen( $user_login ) < 3 || ! validate_username( $user_login ) ) {
+            return new WP_Error(
+                'oirs_invalid_login',
+                'El nombre de usuario es obligatorio (mínimo 3 caracteres alfanuméricos válidos).',
+                array( 'status' => 400 )
+            );
+        }
+
+        if ( username_exists( $user_login ) ) {
+            return new WP_Error(
+                'oirs_login_exists',
+                'El nombre de usuario indicado ya se encuentra registrado.',
+                array( 'status' => 400 )
+            );
+        }
+
+        if ( '' === $display_name ) {
+            return new WP_Error(
+                'oirs_invalid_display_name',
+                'El nombre completo del funcionario es obligatorio.',
+                array( 'status' => 400 )
+            );
+        }
+
+        if ( '' === $email_raw || ! is_email( $email_raw ) ) {
+            return new WP_Error(
+                'oirs_invalid_email',
+                'Debe ingresar un correo electrónico válido.',
+                array( 'status' => 400 )
+            );
+        }
+
+        $user_email = sanitize_email( $email_raw );
+        if ( email_exists( $user_email ) ) {
+            return new WP_Error(
+                'oirs_email_exists',
+                'El correo electrónico indicado ya está asociado a otra cuenta.',
+                array( 'status' => 400 )
+            );
+        }
+
+        if ( strlen( $password ) < 8 ) {
+            return new WP_Error(
+                'oirs_weak_password',
+                'La contraseña debe tener al menos 8 caracteres.',
+                array( 'status' => 400 )
+            );
+        }
+
+        if ( ! in_array( $rol, $roles_permitidos, true ) ) {
+            return new WP_Error(
+                'oirs_invalid_role',
+                'El rol seleccionado no es válido para el módulo OIRS.',
+                array( 'status' => 400 )
+            );
+        }
+
+        if ( 'oirs_encargado_cesfam' === $rol ) {
+            if ( $id_cesfam <= 0 || ! $this->existe_cesfam( $id_cesfam ) ) {
+                return new WP_Error(
+                    'oirs_cesfam_required',
+                    'Debe asignar un establecimiento CESFAM válido para el rol Encargado OIRS CESFAM.',
+                    array( 'status' => 400 )
+                );
+            }
+        }
+
+        $nuevo_id = wp_insert_user(
+            array(
+                'user_login'   => $user_login,
+                'user_pass'    => $password,
+                'user_email'   => $user_email,
+                'display_name' => $this->recortar_texto( $display_name, 120 ),
+                'role'         => $rol,
+            )
+        );
+
+        if ( is_wp_error( $nuevo_id ) ) {
+            return new WP_Error(
+                'oirs_user_create_failed',
+                'No fue posible crear la cuenta de usuario en este momento.',
+                array( 'status' => 500 )
+            );
+        }
+
+        if ( 'oirs_encargado_cesfam' === $rol ) {
+            update_user_meta( (int) $nuevo_id, 'oirs_id_cesfam', $id_cesfam );
+            update_user_meta( (int) $nuevo_id, 'id_cesfam', $id_cesfam );
+        } else {
+            delete_user_meta( (int) $nuevo_id, 'oirs_id_cesfam' );
+            delete_user_meta( (int) $nuevo_id, 'id_cesfam' );
+        }
+
+        $usuario_creado = get_userdata( (int) $nuevo_id );
+        $mapa_cesfam    = $this->obtener_mapa_cesfam();
+
+        return new WP_REST_Response(
+            array(
+                'mensaje' => esc_html( 'Usuario creado correctamente.' ),
+                'usuario' => ( $usuario_creado instanceof WP_User )
+                    ? $this->formatear_usuario_salida( $usuario_creado, $mapa_cesfam )
+                    : array( 'id' => (int) $nuevo_id ),
+            ),
+            201
+        );
+    }
+
+    /**
+     * Endpoint PUT/POST /oirs/v1/usuarios/{id} (edición de perfil, rol, CESFAM y clave opcional).
+     *
+     * @param WP_REST_Request $request Datos actualizados del usuario.
+     * @return WP_REST_Response|WP_Error
+     */
+    public function actualizar_usuario( WP_REST_Request $request ) {
+        $user_id = absint( $request->get_param( 'id' ) );
+        $usuario = get_userdata( $user_id );
+
+        if ( ! ( $usuario instanceof WP_User ) ) {
+            return new WP_Error(
+                'oirs_user_not_found',
+                'Usuario no encontrado.',
+                array( 'status' => 404 )
+            );
+        }
+
+        $display_name = trim( sanitize_text_field( wp_strip_all_tags( (string) $request->get_param( 'display_name' ) ) ) );
+        $email_raw    = trim( sanitize_text_field( wp_strip_all_tags( (string) $request->get_param( 'user_email' ) ) ) );
+        $password_raw = $request->get_param( 'password' );
+        $password     = is_string( $password_raw ) ? $password_raw : '';
+        $rol          = sanitize_text_field( wp_strip_all_tags( (string) $request->get_param( 'rol' ) ) );
+        $id_cesfam    = absint( $request->get_param( 'oirs_id_cesfam' ) );
+
+        $roles_permitidos = array( 'oirs_encargado_cesfam', 'oirs_encargado_depto', 'administrator' );
+
+        if ( '' === $display_name ) {
+            return new WP_Error(
+                'oirs_invalid_display_name',
+                'El nombre completo del funcionario es obligatorio.',
+                array( 'status' => 400 )
+            );
+        }
+
+        if ( '' === $email_raw || ! is_email( $email_raw ) ) {
+            return new WP_Error(
+                'oirs_invalid_email',
+                'Debe ingresar un correo electrónico válido.',
+                array( 'status' => 400 )
+            );
+        }
+
+        $user_email     = sanitize_email( $email_raw );
+        $correo_duenio  = email_exists( $user_email );
+        if ( $correo_duenio && (int) $correo_duenio !== $user_id ) {
+            return new WP_Error(
+                'oirs_email_exists',
+                'El correo electrónico indicado ya pertenece a otra cuenta.',
+                array( 'status' => 400 )
+            );
+        }
+
+        if ( ! in_array( $rol, $roles_permitidos, true ) ) {
+            return new WP_Error(
+                'oirs_invalid_role',
+                'El rol seleccionado no es válido para el módulo OIRS.',
+                array( 'status' => 400 )
+            );
+        }
+
+        if ( $user_id === get_current_user_id() && 'administrator' !== $rol ) {
+            return new WP_Error(
+                'oirs_self_demote_blocked',
+                'No puede remover su propio rol de administrador.',
+                array( 'status' => 400 )
+            );
+        }
+
+        if ( '' !== $password && strlen( $password ) < 8 ) {
+            return new WP_Error(
+                'oirs_weak_password',
+                'La nueva contraseña debe tener al menos 8 caracteres.',
+                array( 'status' => 400 )
+            );
+        }
+
+        if ( 'oirs_encargado_cesfam' === $rol ) {
+            if ( $id_cesfam <= 0 || ! $this->existe_cesfam( $id_cesfam ) ) {
+                return new WP_Error(
+                    'oirs_cesfam_required',
+                    'Debe asignar un establecimiento CESFAM válido para el rol Encargado OIRS CESFAM.',
+                    array( 'status' => 400 )
+                );
+            }
+        }
+
+        $actualizado = wp_update_user(
+            array(
+                'ID'           => $user_id,
+                'display_name' => $this->recortar_texto( $display_name, 120 ),
+                'user_email'   => $user_email,
+                'role'         => $rol,
+            )
+        );
+
+        if ( is_wp_error( $actualizado ) ) {
+            return new WP_Error(
+                'oirs_user_update_failed',
+                'No fue posible actualizar los datos del usuario.',
+                array( 'status' => 500 )
+            );
+        }
+
+        if ( '' !== $password ) {
+            wp_set_password( $password, $user_id );
+            if ( $user_id === get_current_user_id() ) {
+                wp_set_auth_cookie( $user_id, true, is_ssl() );
+            }
+        }
+
+        if ( 'oirs_encargado_cesfam' === $rol ) {
+            update_user_meta( $user_id, 'oirs_id_cesfam', $id_cesfam );
+            update_user_meta( $user_id, 'id_cesfam', $id_cesfam );
+        } else {
+            delete_user_meta( $user_id, 'oirs_id_cesfam' );
+            delete_user_meta( $user_id, 'id_cesfam' );
+        }
+
+        $usuario_refrescado = get_userdata( $user_id );
+        $mapa_cesfam        = $this->obtener_mapa_cesfam();
+
+        return new WP_REST_Response(
+            array(
+                'mensaje' => esc_html( 'Usuario actualizado correctamente.' ),
+                'usuario' => ( $usuario_refrescado instanceof WP_User )
+                    ? $this->formatear_usuario_salida( $usuario_refrescado, $mapa_cesfam )
+                    : array( 'id' => $user_id ),
+            ),
+            200
+        );
+    }
+
+    /**
+     * Endpoint DELETE /oirs/v1/usuarios/{id} con bloqueo obligatorio de auto-eliminación.
+     *
+     * @param WP_REST_Request $request Parámetro id del usuario a eliminar.
+     * @return WP_REST_Response|WP_Error
+     */
+    public function eliminar_usuario( WP_REST_Request $request ) {
+        $user_id = absint( $request->get_param( 'id' ) );
+
+        if ( $user_id === get_current_user_id() ) {
+            return new WP_Error(
+                'oirs_self_delete_blocked',
+                'No está permitido eliminar su propia cuenta de administrador.',
+                array( 'status' => 400 )
+            );
+        }
+
+        $usuario = get_userdata( $user_id );
+        if ( ! ( $usuario instanceof WP_User ) ) {
+            return new WP_Error(
+                'oirs_user_not_found',
+                'Usuario no encontrado.',
+                array( 'status' => 404 )
+            );
+        }
+
+        if ( ! function_exists( 'wp_delete_user' ) ) {
+            require_once ABSPATH . 'wp-admin/includes/user.php';
+        }
+
+        $eliminado = wp_delete_user( $user_id, get_current_user_id() );
+        if ( ! $eliminado ) {
+            return new WP_Error(
+                'oirs_user_delete_failed',
+                'No fue posible eliminar la cuenta seleccionada.',
+                array( 'status' => 500 )
+            );
+        }
+
+        return new WP_REST_Response(
+            array(
+                'mensaje' => esc_html( 'Usuario eliminado correctamente.' ),
+                'id'      => $user_id,
+            ),
+            200
+        );
+    }
+
+    /**
      * Determina si el usuario autenticado posee visibilidad global sobre todos los CESFAM.
      *
      * @return bool
@@ -990,12 +1543,68 @@ class OIRS_REST_Controller {
     }
 
     /**
-     * Obtiene el id_cesfam asignado al usuario actual en wp_usermeta.
+     * Obtiene el id_cesfam asignado al usuario actual en wp_usermeta (clave v2.0 oirs_id_cesfam).
      *
      * @return int
      */
     private function obtener_cesfam_usuario_actual(): int {
-        return absint( get_user_meta( get_current_user_id(), 'id_cesfam', true ) );
+        return OIRS_Database::obtener_id_cesfam_usuario( get_current_user_id() );
+    }
+
+    /**
+     * Retorna un mapa asociativo id_cesfam => nombre desde la tabla oirs_cesfam.
+     *
+     * @return array<int, string>
+     */
+    private function obtener_mapa_cesfam(): array {
+        global $wpdb;
+
+        $tabla = $wpdb->prefix . 'oirs_cesfam';
+        $filas = $wpdb->get_results( "SELECT id_cesfam, nombre FROM `{$tabla}` ORDER BY id_cesfam ASC" );
+        $mapa  = array();
+
+        if ( is_array( $filas ) ) {
+            foreach ( $filas as $fila ) {
+                $mapa[ (int) $fila->id_cesfam ] = (string) $fila->nombre;
+            }
+        }
+
+        return $mapa;
+    }
+
+    /**
+     * Formatea y escapa los metadatos públicos de una cuenta de funcionario OIRS.
+     *
+     * @param WP_User            $usuario     Instancia WP_User.
+     * @param array<int, string> $mapa_cesfam Mapa de establecimientos.
+     * @return array
+     */
+    private function formatear_usuario_salida( WP_User $usuario, array $mapa_cesfam ): array {
+        $roles          = (array) $usuario->roles;
+        $rol_principal  = isset( $roles[0] ) ? (string) $roles[0] : '';
+        $etiquetas_rol  = array(
+            'administrator'         => 'Administrador',
+            'oirs_encargado_depto'  => 'Encargado OIRS Depto. Salud',
+            'oirs_encargado_cesfam' => 'Encargado OIRS CESFAM',
+        );
+        $id_cesfam      = ( 'oirs_encargado_cesfam' === $rol_principal )
+            ? OIRS_Database::obtener_id_cesfam_usuario( (int) $usuario->ID )
+            : 0;
+        $nombre_cesfam  = ( $id_cesfam > 0 && isset( $mapa_cesfam[ $id_cesfam ] ) )
+            ? $mapa_cesfam[ $id_cesfam ]
+            : ( ( 'oirs_encargado_cesfam' === $rol_principal ) ? 'Sin asignar' : 'Nivel Comunal' );
+
+        return array(
+            'id'                => (int) $usuario->ID,
+            'user_login'        => esc_html( (string) $usuario->user_login ),
+            'display_name'      => esc_html( (string) $usuario->display_name ),
+            'user_email'        => esc_html( (string) $usuario->user_email ),
+            'rol'               => esc_html( $rol_principal ),
+            'rol_etiqueta'      => esc_html( $etiquetas_rol[ $rol_principal ] ?? $rol_principal ),
+            'oirs_id_cesfam'    => $id_cesfam,
+            'nombre_cesfam'     => esc_html( $nombre_cesfam ),
+            'es_usuario_actual' => ( (int) $usuario->ID === get_current_user_id() ),
+        );
     }
 
     /**

@@ -270,10 +270,63 @@ class OIRS_Database {
 
             /* Vincula el establecimiento al encargado de CESFAM sin sobreescribir si ya existe. */
             if ( null !== $datos_usuario['id_cesfam'] ) {
-                $meta_actual = get_user_meta( (int) $user_id, 'id_cesfam', true );
-                if ( '' === $meta_actual ) {
+                $id_cesfam_actual = self::obtener_id_cesfam_usuario( (int) $user_id );
+                if ( $id_cesfam_actual <= 0 ) {
+                    update_user_meta( (int) $user_id, 'oirs_id_cesfam', (int) $datos_usuario['id_cesfam'] );
                     update_user_meta( (int) $user_id, 'id_cesfam', (int) $datos_usuario['id_cesfam'] );
+                } elseif ( '' === get_user_meta( (int) $user_id, 'oirs_id_cesfam', true ) ) {
+                    update_user_meta( (int) $user_id, 'oirs_id_cesfam', $id_cesfam_actual );
                 }
+            }
+        }
+    }
+
+    /**
+     * Obtiene el identificador de CESFAM de un usuario priorizando la clave v2.0 oirs_id_cesfam.
+     *
+     * @param int $user_id Identificador del usuario de WordPress.
+     * @return int
+     */
+    public static function obtener_id_cesfam_usuario( int $user_id ): int {
+        if ( $user_id <= 0 ) {
+            return 0;
+        }
+
+        $id_v2 = absint( get_user_meta( $user_id, 'oirs_id_cesfam', true ) );
+        if ( $id_v2 > 0 ) {
+            return $id_v2;
+        }
+
+        return absint( get_user_meta( $user_id, 'id_cesfam', true ) );
+    }
+
+    /**
+     * Migra de forma idempotente la clave heredada id_cesfam hacia oirs_id_cesfam.
+     *
+     * @return void
+     */
+    public function migrar_meta_cesfam(): void {
+        $usuarios = get_users(
+            array(
+                'role__in' => array( 'oirs_encargado_cesfam' ),
+                'fields'   => 'ID',
+            )
+        );
+
+        if ( ! is_array( $usuarios ) ) {
+            return;
+        }
+
+        foreach ( $usuarios as $user_id ) {
+            $uid     = (int) $user_id;
+            $meta_v2 = absint( get_user_meta( $uid, 'oirs_id_cesfam', true ) );
+            if ( $meta_v2 > 0 ) {
+                continue;
+            }
+
+            $meta_v1 = absint( get_user_meta( $uid, 'id_cesfam', true ) );
+            if ( $meta_v1 > 0 ) {
+                update_user_meta( $uid, 'oirs_id_cesfam', $meta_v1 );
             }
         }
     }

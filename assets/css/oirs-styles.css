@@ -128,6 +128,62 @@ body.oirs-page-active main.wp-block-group > .wp-block-group {
     color: #ffffff;
 }
 
+.oirs-nav-right {
+    margin-left: auto;
+}
+
+/* Barra interna de sesión activa en frontend (v2.0) */
+.oirs-session-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    background-color: var(--oirs-card);
+    border: 1px solid var(--oirs-border);
+    border-left: 4px solid var(--oirs-primary);
+    border-radius: var(--oirs-radius);
+    font-size: 0.88rem;
+}
+
+.oirs-session-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--oirs-text);
+}
+
+.oirs-session-sep {
+    color: var(--oirs-muted);
+}
+
+.oirs-login-card {
+    max-width: 520px;
+    margin: 0 auto;
+}
+
+.oirs-checkbox-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    color: var(--oirs-muted);
+    cursor: pointer;
+}
+
+.oirs-users-section {
+    margin-bottom: 18px;
+}
+
+.oirs-btn-group-inline {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
 /* Tarjetas contenedoras */
 .oirs-card {
     background-color: var(--oirs-card);
@@ -202,6 +258,7 @@ body.oirs-page-active main.wp-block-group > .wp-block-group {
 .oirs-field input[type="text"],
 .oirs-field input[type="tel"],
 .oirs-field input[type="email"],
+.oirs-field input[type="password"],
 .oirs-field select,
 .oirs-field textarea,
 .oirs-filter-group select {
@@ -359,6 +416,16 @@ body.oirs-page-active main.wp-block-group > .wp-block-group {
 .oirs-btn-sm {
     padding: 6px 12px;
     font-size: 0.84rem;
+}
+
+.oirs-btn-danger {
+    background-color: var(--oirs-danger);
+    color: #ffffff;
+}
+
+.oirs-btn-danger:hover:not(:disabled) {
+    background-color: #d92d20;
+    color: #ffffff;
 }
 
 /* Estrellas interactivas y radios de encuesta */
@@ -706,7 +773,60 @@ body.oirs-page-active main.wp-block-group > .wp-block-group {
 .oirs-modal-actions {
     margin-top: 16px;
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
+    gap: 10px;
+}
+
+/* Modales institucionales de confirmación y contingencia BD (superiores a otros modales) */
+.oirs-modal-top {
+    z-index: 100050;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #1f2933;
+}
+
+.oirs-modal-top .oirs-modal-sm {
+    text-align: left;
+}
+
+.oirs-confirm-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.oirs-confirm-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background-color: #e8f5ee;
+    color: #146c43;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-weight: 800;
+    font-size: 1.1rem;
+}
+
+.oirs-confirm-badge-danger {
+    background-color: #fff0ef;
+    color: #FF3B30;
+}
+
+.oirs-modal-top .oirs-modal-actions {
+    justify-content: flex-end;
+}
+
+.oirs-db-error-note {
+    background-color: #fff0ef;
+    border-left: 4px solid #FF3B30;
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: 0.88rem;
+    color: #912018;
+    margin: 12px 0;
 }
 
 /* Detalle de folio y línea de tiempo JSON */
@@ -1059,4 +1179,37 @@ body.oirs-page-active main.wp-block-group > .wp-block-group {
     .oirs-table td.oirs-table-empty::before {
         content: none;
     }
+}
+
+/* Correccion de alcance CSS para modales dinamicos inyectados en document.body */
+:root {
+    --oirs-primary: #146c43;
+    --oirs-primary-dark: #0f5434;
+    --oirs-danger: #FF3B30;
+}
+
+.oirs-modal-top .oirs-btn-primary,
+.oirs-modal-overlay .oirs-btn-primary {
+    background-color: #146c43;
+    color: #ffffff;
+    border: 1px solid #146c43;
+}
+
+.oirs-modal-top .oirs-btn-primary:hover:not(:disabled),
+.oirs-modal-overlay .oirs-btn-primary:hover:not(:disabled) {
+    background-color: #0f5434;
+    color: #ffffff;
+}
+
+.oirs-modal-top .oirs-btn-danger,
+.oirs-modal-overlay .oirs-btn-danger {
+    background-color: #FF3B30;
+    color: #ffffff;
+    border: 1px solid #FF3B30;
+}
+
+.oirs-modal-top .oirs-btn-danger:hover:not(:disabled),
+.oirs-modal-overlay .oirs-btn-danger:hover:not(:disabled) {
+    background-color: #d92d20;
+    color: #ffffff;
 }
